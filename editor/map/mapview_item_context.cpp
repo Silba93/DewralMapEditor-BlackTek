@@ -276,7 +276,7 @@ QVariantMap MapView::contextInfo() const
     const bool targetCreature = !m_itemController.contextTargetsItem()
         && ((tile && !tile->creature_name.isEmpty()) || blackTekCreature);
     const QString creatureName = tile && !tile->creature_name.isEmpty()
-        ? tile->creature_name
+        ? tile->creature_name.value()
         : (blackTekCreature ? blackTekCreature->name : QString());
     m.insert(QStringLiteral("targetCreature"), targetCreature);
     m.insert(QStringLiteral("creatureName"), creatureName);
