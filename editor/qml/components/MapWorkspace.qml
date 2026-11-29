@@ -17,6 +17,8 @@ Item {
     required property var settings
     required property var propertiesDialog
     property var blackTekZonesDialog
+    property string labelPaintSource: ""
+    property string labelPaintZone: ""
     required property var browseFieldDialog
     required property var paletteNavigator
 
@@ -262,6 +264,14 @@ Item {
                 mapArea.ctx = mapView.contextInfo();
                 workspace.propertiesDialog.open();
             }
+            onBlackTekZonePaintChanged: {
+                if (!mapView.blackTekZonePaintActive) {
+                    if (workspace.labelPaintSource)
+                        workspace.showBlackTekZone("", "")
+                    workspace.labelPaintSource = ""
+                    workspace.labelPaintZone = ""
+                }
+            }
         }
 
         MapRhiView {
@@ -301,16 +311,19 @@ Item {
             anchors.fill: parent
             visible: true
             mapView: workspace.mapView
-            blackTekReader: Backend.otbmReader
+            blackTekReader: mapView.otbm
             clickBlackTekLabelsToPaint: workspace.settings.clickBlackTekZoneLabelsToPaint !== false
             onBlackTekPaintRequested: (sourceFile, name) => {
                 if (mapView.blackTekZonePaintActive) {
-                    if (mapView.blackTekZonePaintName === name)
+                    if (workspace.labelPaintSource === sourceFile && workspace.labelPaintZone === name)
                         return
                     mapView.stopBlackTekZonePainting()
                 }
-                if (mapView.startBlackTekZonePainting(sourceFile, name))
+                if (mapView.startBlackTekZonePainting(sourceFile, name)) {
                     workspace.showBlackTekZone(sourceFile, name)
+                    workspace.labelPaintZone = name
+                    workspace.labelPaintSource = sourceFile
+                }
             }
         }
 
@@ -319,6 +332,37 @@ Item {
             z: 5
             mapCtrl: mapView
             settings: workspace.settings
+        }
+
+        Loader {
+            id: zonePainterSettings
+            z: 6
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 62
+            anchors.rightMargin: 12
+            width: Math.min(330, Math.max(0, mapArea.width - 24))
+            height: Math.min(Math.max(0, mapArea.height - y - 12), item ? item.implicitHeight : 0)
+            active: !!workspace.blackTekZonesDialog && !!workspace.labelPaintSource
+                && !!mapView.otbm && mapView.blackTekZonePaintActive
+            sourceComponent: BlackTekZonePainterSettings {
+                reader: mapView.otbm
+                zoneEditor: workspace.blackTekZonesDialog
+                sourceFile: workspace.labelPaintSource
+                zoneName: workspace.labelPaintZone
+                onZoneUnavailable: Qt.callLater(zonePainterSettings.stopIfUnavailable, reader, sourceFile, zoneName)
+                onFinishRequested: {
+                    mapView.stopBlackTekZonePainting()
+                    mapView.forceActiveFocus()
+                }
+            }
+
+            function stopIfUnavailable(reader, sourceFile, zoneName) {
+                if (reader === mapView.otbm && sourceFile === workspace.labelPaintSource
+                        && zoneName === workspace.labelPaintZone
+                        && !reader.blackTekZoneSettings(sourceFile, zoneName).type)
+                    mapView.stopBlackTekZonePainting()
+            }
         }
 
         IngamePreviewPanel {
@@ -439,9 +483,10 @@ Item {
                 onTriggered: Backend.fileTools.setClipboard("" + mapArea.ctx.clientId)
             }
             Action {
-                text: "Copy Item Name"
-                enabled: mapArea.ctx.hasItem
-                onTriggered: Backend.fileTools.setClipboard(mapArea.ctx.name)
+                text: mapArea.ctx.targetCreature ? "Copy Creature Name" : "Copy Item Name"
+                enabled: mapArea.ctx.targetCreature || mapArea.ctx.hasItem
+                onTriggered: Backend.fileTools.setClipboard(
+                    mapArea.ctx.targetCreature ? mapArea.ctx.creatureName : mapArea.ctx.name)
             }
             MenuSeparator {}
             DmeMenuItem {

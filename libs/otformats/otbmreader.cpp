@@ -5948,6 +5948,69 @@ QString OtbmReader::paintBlackTekZonePositions(const QString &sourceFile, const 
     return editBlackTekZoneFile(sourceFile, updated);
 }
 
+namespace {
+
+qsizetype tomlSourceOffset(const QStringList &lines, toml::source_position position)
+{
+    if (position.line < 1 || position.line > lines.size()) return -1;
+    qsizetype result = 0;
+    for (qsizetype i = 0; i + 1 < position.line; ++i) result += lines[i].size() + 1;
+    const auto &line = lines[position.line - 1];
+    qsizetype index = 0;
+    for (unsigned column = 1; column < position.column; ++column) {
+        if (index >= line.size()) return -1;
+        index += line[index].isHighSurrogate() && index + 1 < line.size() && line[index + 1].isLowSurrogate() ? 2 : 1;
+    }
+    return result + index;
+}
+
+} // namespace
+
+QVariantMap OtbmReader::blackTekZoneSettings(const QString &path, const QString &name) const
+{
+    const auto &zones = m_blackTekZoneData.zones;
+    const auto zone = std::find_if(zones.cbegin(), zones.cend(), [&](const BlackTekZone &entry) {
+        return entry.sourceFile == path && entry.name == name;
+    });
+    if (zone == zones.cend()) return {};
+
+    const auto text = blackTekZoneFileText(path);
+    const auto bytes = text.toUtf8();
+    try {
+        const auto document = toml::parse(std::string_view(bytes.constData(), static_cast<size_t>(bytes.size())));
+        const auto *table = document.get_as<toml::table>(name.toStdString());
+        if (!table) return {};
+        const auto lines = text.split(QLatin1Char('\n'));
+        QVariantMap fields;
+        const auto addField = [&](const QString &key, const toml::node &node) {
+            const auto source = node.source();
+            const auto begin = tomlSourceOffset(lines, source.begin);
+            const auto end = tomlSourceOffset(lines, source.end);
+            if (begin >= 0 && end > begin)
+                fields.insert(key, text.mid(begin, end - begin));
+        };
+        for (const auto &[key, node] : *table) {
+            const auto field = QString::fromUtf8(key.str().data(), static_cast<qsizetype>(key.str().size()));
+            if (const auto *nested = node.as_table(); nested && !nested->is_inline()) {
+                // A separate range table has editable start/end assignments.
+                if (field == QLatin1String("range")) {
+                    if (const auto *start = nested->get("start")) addField(QStringLiteral("range.start"), *start);
+                    if (const auto *end = nested->get("end")) addField(QStringLiteral("range.end"), *end);
+                }
+            } else if (field != QLatin1String("monsters") && field != QLatin1String("npcs")
+                       && field != QLatin1String("master") && field != QLatin1String("minions")) {
+                addField(field, node);
+            }
+        }
+        return {{QStringLiteral("values"), fields},
+                {QStringLiteral("type"), zone->spawnType.isEmpty() ? QStringLiteral("world") : zone->spawnType},
+                {QStringLiteral("flags"), zone->flags},
+                {QStringLiteral("rangeOnly"), zone->hasRange && zone->worldPositions.isEmpty()}};
+    } catch (const toml::parse_error &) {
+        return {};
+    }
+}
+
 QString OtbmReader::replaceBlackTekZoneField(const QString &text, const QString &zoneName,
                                              const QString &field, const QString &value, bool insertArrayEntry) const
 {
@@ -5973,18 +6036,7 @@ QString OtbmReader::replaceBlackTekZoneField(const QString &text, const QString 
         };
         const auto *node = locate(document, parts.size());
         const auto lines = text.split(QLatin1Char('\n'));
-        const auto offset = [&](const auto &position) -> qsizetype {
-            if (position.line < 1 || position.line > lines.size()) return -1;
-            qsizetype result = 0;
-            for (qsizetype i = 0; i + 1 < position.line; ++i) result += lines[i].size() + 1;
-            const auto &line = lines[position.line - 1];
-            qsizetype index = 0;
-            for (unsigned column = 1; column < position.column; ++column) {
-                if (index >= line.size()) return -1;
-                index += line[index].isHighSurrogate() && index + 1 < line.size() && line[index + 1].isLowSurrogate() ? 2 : 1;
-            }
-            return result + index;
-        };
+        const auto offset = [&](const auto &position) { return tomlSourceOffset(lines, position); };
         if (!node) {
             const auto key = parts.last();
             if (key.isEmpty() || std::any_of(key.begin(), key.end(), [](QChar c) {

@@ -97,6 +97,15 @@ int main(int argc, char **argv)
     const auto *tile = map.tileAt(101, 102, 7);
     if (!check(tile && tile->creature_name.isEmpty(), "BlackTek must ignore authored XML creatures")) return 1;
     const auto geometry = map.blackTekZoneGeometry(zonesPath, "Forest");
+    const auto forestSettings = map.blackTekZoneSettings(zonesPath, "Forest");
+    const auto forestValues = forestSettings.value("values").toMap();
+    if (!check(forestSettings.value("type").toString() == QStringLiteral("monster")
+               && forestSettings.value("rangeOnly").toBool()
+               && forestValues.value("policy").toString() == QStringLiteral("\"fixed\"")
+               && forestValues.value("range").toString()
+                    == QStringLiteral("{ start = \"100:100:7\", end = \"110:110:7\" }")
+               && map.blackTekZoneSettings(zonesPath + ".missing", "Forest").isEmpty(),
+               "Painter settings must read the clicked zone's TOML values by file and name")) return 1;
     const auto positions = geometry.value("spawns").toList();
     if (!check(positions.size() == 1 && positions[0].toMap().value("x").toInt() == 101,
                "Fixed spawn should use a zone-relative position")) return 1;
@@ -128,7 +137,10 @@ int main(int argc, char **argv)
             && description.contains(QStringLiteral("No logout"))
             && description.contains(QStringLiteral("No NPCs"));
     }
-    if (!check(showsAllRules && map.undo() && map.undo()
+    if (!check(showsAllRules
+               && map.blackTekZoneSettings(zonesPath, "Forest").value("flags").toStringList().size() == 3
+               && map.undo() && map.undo()
+               && map.blackTekZoneSettings(zonesPath, "Forest").value("flags").toStringList().isEmpty()
                && map.blackTekZoneFileText(zonesPath) == QString::fromUtf8(original),
                "Zone labels must show the original rule and later additions")) return 1;
 

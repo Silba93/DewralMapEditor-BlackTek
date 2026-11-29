@@ -482,6 +482,7 @@ public:
     Q_INVOKABLE QString changeBlackTekZoneName(const QString &text, const QString &oldName, const QString &newName) const;
     Q_INVOKABLE QString changeBlackTekZoneType(const QString &text, const QString &zoneName, const QString &type) const;
     Q_INVOKABLE QString blackTekZoneFileText(const QString &path) const;
+    Q_INVOKABLE QVariantMap blackTekZoneSettings(const QString &path, const QString &name) const;
     Q_SIGNAL void blackTekZonesChanged();
     Q_INVOKABLE QVariantMap inspectFileHeader(const QString &path) const;
     void setItemTypes(const OtbmItemTypes &types) { m_itemTypes = types; }

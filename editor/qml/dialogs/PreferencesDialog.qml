@@ -366,7 +366,7 @@ DmeDialog {
                 PrefCard {
                     title: "BlackTek zones"
                     DmeCheckBox {
-                        text: "Click a zone label to open its painter"
+                        text: "Click a zone label to open its painter and settings"
                         checked: dialog.settings.clickBlackTekZoneLabelsToPaint
                         onClicked: dialog.settings.clickBlackTekZoneLabelsToPaint = !checked
                     }

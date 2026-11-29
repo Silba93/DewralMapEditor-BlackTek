@@ -26,7 +26,27 @@ Item {
         id: blackTekReader
         property bool blackTekSpawnMode: true
         property bool loaded: true
+        property bool forestExists: true
+        property string forestRangeStart: '"104:104:7"'
+        property var editTarget: []
         signal blackTekZonesChanged()
+        function blackTekZoneSettings(file, name) {
+            if (file !== "world-zones/forest.toml" || name !== "Forest" || !forestExists)
+                return {};
+            return {type: "world", flags: ["protection"], rangeOnly: true,
+                    values: {"range.start": forestRangeStart, "range.end": '"108:108:7"'}};
+        }
+        function blackTekZoneFileText(file) { return forestRangeStart; }
+        function replaceBlackTekZoneField(text, name, key, value, insert) {
+            editTarget = [name, key];
+            return text === forestRangeStart && !insert ? value : "";
+        }
+        function editBlackTekZoneFile(file, text) {
+            editTarget = [file, ...editTarget];
+            forestRangeStart = text;
+            blackTekZonesChanged();
+            return "";
+        }
         function blackTekZoneLabels(floor) {
             return floor === 7 ? [{
                 worldX: 104.5, worldY: 104.5, name: "Forest", zoneName: "Forest",
@@ -42,8 +62,51 @@ Item {
         blackTekReader: blackTekReader
     }
     SignalSpy { id: paintRequests; target: labels; signalName: "blackTekPaintRequested" }
+    QtObject {
+        id: testZoneEditor
+        readonly property var creationTypes: [{label: "World zone", value: "world"}]
+        readonly property var worldFlagChoices: [{label: "Protection", key: "protection"}]
+        function fieldChoices(key) { return []; }
+    }
+    Component {
+        id: settingsPanel
+        Components.BlackTekZonePainterSettings {
+            width: 310; height: 300
+            reader: blackTekReader
+            zoneEditor: testZoneEditor
+            sourceFile: "world-zones/forest.toml"
+            zoneName: "Forest"
+        }
+    }
     TestCase {
         name: "ZoneLabelAnchoring"; when: windowShown
+        function test_painterSettingsFollowTheClickedZone() {
+            const panel = createTemporaryObject(settingsPanel, labels.parent);
+            verify(panel);
+            compare(panel.zoneType, "world");
+            verify(panel.rangeOnly);
+            compare(panel.flags[0], "protection");
+            const value = findChild(panel, "zonePainterParameterValue");
+            tryCompare(value, "text", '"104:104:7"');
+            blackTekReader.forestRangeStart = '"105:105:7"';
+            blackTekReader.blackTekZonesChanged();
+            compare(value.text, '"105:105:7"');
+            value.text = '"106:106:7"';
+            const apply = findChild(panel, "applyZonePainterParameter");
+            apply.clicked();
+            compare(blackTekReader.editTarget, ["world-zones/forest.toml", "Forest", "range.start"]);
+            compare(blackTekReader.forestRangeStart, '"106:106:7"');
+            value.forceActiveFocus();
+            const finishSpy = signalSpy.createObject(panel, {target: panel, signalName: "finishRequested"});
+            keyClick(Qt.Key_Escape);
+            compare(finishSpy.count, 1);
+            const missingSpy = signalSpy.createObject(panel, {target: panel, signalName: "zoneUnavailable"});
+            blackTekReader.forestExists = false;
+            blackTekReader.blackTekZonesChanged();
+            compare(missingSpy.count, 1);
+            blackTekReader.forestExists = true;
+            blackTekReader.forestRangeStart = '"104:104:7"';
+        }
         function test_blackTekLabelOpensPainterOnlyWhenEnabled() {
             map.showBlackTekZones = true;
             labels.refreshRegions();
@@ -106,4 +169,5 @@ Item {
             compare(map.rebuilds,before + 1);
         }
     }
+    Component { id: signalSpy; SignalSpy {} }
 }

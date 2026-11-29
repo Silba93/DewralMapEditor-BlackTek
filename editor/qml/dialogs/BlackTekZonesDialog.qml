@@ -201,12 +201,16 @@ DmeDialog {
             editZoneType.currentIndex = dialog.creationTypes.findIndex(entry => entry.value === type)
     }
 
-    function toggleSelectedZoneFlag(flag, checked) {
-        if (!selectedZone || hasDraft) return
-        const current = (zoneGeometry.flags || []).slice()
+    function updatedWorldFlags(current, flag, checked) {
         const opposite = flag === "pvp" ? "nopvp" : flag === "nopvp" ? "pvp" : ""
         let flags = current.filter(value => value !== flag && (!checked || value !== opposite))
         if (checked) flags.push(flag)
+        return flags
+    }
+
+    function toggleSelectedZoneFlag(flag, checked) {
+        if (!selectedZone || hasDraft) return
+        const flags = updatedWorldFlags(zoneGeometry.flags || [], flag, checked)
         const updated = reader.replaceBlackTekZoneField(
             source.text, selectedZone, "flags", JSON.stringify(flags), false)
         if (!updated) {

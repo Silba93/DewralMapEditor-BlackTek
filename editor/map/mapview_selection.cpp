@@ -490,10 +490,9 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
         }
         if (s.entity == -2) {
             // Pixel-perfect picking and right-click creature targeting share
-            // -2. If there is no TOML entry, keep the authored tile creature
-            // on the existing native-creature move path.
+            // -2. Keep that marker on native creatures through the move so
+            // the destination remains selected as a creature, not a tile.
             if (!t || t->creature_name.isEmpty()) continue;
-            s.entity = -1;
         }
         if (!t) {
             if (s.entity != -2 && !m_selectionController.wholeStack()) continue;
@@ -543,6 +542,22 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
         if (targetX < 0 || targetX > 65535
             || targetY < 0 || targetY > 65535
             || targetZ < 0 || targetZ > 15) return;
+    }
+
+    QSet<quint64> selectedNativeCreaturePositions;
+    for (const Snap &s : snap) {
+        if (s.entity == -2 && s.blackTekEntry.isEmpty() && !s.creature.isEmpty())
+            selectedNativeCreaturePositions.insert(selKey(s.x, s.y, s.z));
+    }
+    for (const Snap &s : snap) {
+        if (s.entity != -2 || !s.blackTekEntry.isEmpty() || s.creature.isEmpty()) continue;
+        const int targetZ = s.z + dz;
+        const OtbmTile *target = m_otbm->tileAt(s.nx, s.ny, targetZ);
+        if (target && !target->creature_name.isEmpty()
+            && !selectedNativeCreaturePositions.contains(selKey(s.nx, s.ny, targetZ))) {
+            emit operationWarning(QStringLiteral("A creature already occupies the move destination."));
+            return;
+        }
     }
 
     QVariantList blackTekOperations;

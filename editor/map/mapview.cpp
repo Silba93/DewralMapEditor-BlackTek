@@ -442,6 +442,7 @@ void MapView::rebuildAtlas()
 void MapView::setOtbm(OtbmReader *reader)
 {
     if (m_otbm == reader) return;
+    if (m_blackTekZonePaintActive) stopBlackTekZonePainting();
     m_blackTekZonePreviewSource.clear();
     m_blackTekZonePreviewName.clear();
     ++m_metadataOverlayVersion;

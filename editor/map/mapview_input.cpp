@@ -79,6 +79,12 @@ MapView::SelectionHit MapView::pickSelection(const QPointF &position) const
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
     if (!pixelPerfectSelection() || m_atlasService.image().isNull()) {
         const auto *tile = currentFloorTileAt(clicked.x(), clicked.y());
+        // Keep creature selection independent of the tile stack even when
+        // sprite-level picking is unavailable. In particular, returning the
+        // default entity here makes dragging a legacy creature move its whole
+        // tile whenever pixel-perfect selection is disabled.
+        if (m_showCreatures && tile && !tile->creature_name.isEmpty())
+            return {clicked, -2, true};
         if (m_showCreatures && blackTekCreatureAt(clicked.x(), clicked.y(), m_navigationController.floor()))
             return {clicked, -2, true};
         return {clicked, -1, tile && (!tile->items.empty()
@@ -109,7 +115,7 @@ MapView::SelectionHit MapView::pickSelection(const QPointF &position) const
                 if (qAlpha(image.pixel(slot.x() + lx, slot.y() + ly)) != 0)
                     return {QPoint(x, y), q->itemIndex, true};
             }
-            if (QPoint(x, y) == clicked && m_showSpawns && tile->spawn_radius > 0)
+            if (QPoint(x, y) == clicked && m_showSpawns && tile && tile->spawn_radius > 0)
                 return {clicked, -3, true};
         }
     }
@@ -478,6 +484,7 @@ void MapView::mousePressEvent(QMouseEvent *event)
             if (!m_selectionController.selected().contains(k)
                 || (picked.entity == -2
                     && (m_selectionController.wholeStack()
+                        || m_selectionController.selected().size() != 1
                         || m_selectionController.entity(k) != -2))
                 || (!m_selectionController.wholeStack() && m_selectionController.entity(k) != picked.entity)) {
                 m_selectionController.selected().clear();
@@ -502,6 +509,7 @@ void MapView::mousePressEvent(QMouseEvent *event)
 
         if (m_hoverX != -1) { m_hoverX = m_hoverY = -1; updateHoverText(); }
     } else if (event->button() == Qt::RightButton) {
+        if (m_blackTekZonePaintActive) stopBlackTekZonePainting();
         setSelectionMode(true);
         m_itemController.menuPending() = true;
 
