@@ -180,6 +180,28 @@ DmeDialog {
     function openPlanner() {
         open();
     }
+    function openForZone(zone) {
+        if (!zone || !zone.key)
+            return false;
+        openPlanner();
+        zoneFilter = "";
+        mapPeek = false;
+        if (!selectZone(zone))
+            return false;
+        Qt.callLater(revealSelectedRow);
+        return true;
+    }
+    function revealSelectedRow() {
+        if (!visible)
+            return;
+        const index = filteredZones.findIndex(row => row.key === planner.selectedZoneId);
+        if (index >= 0) {
+            zoneList.forceLayout();
+            zoneList.positionViewAtIndex(index, ListView.Contain);
+        }
+        const reportView = reportScroll.contentItem;
+        reportView.contentY = reportView.originY;
+    }
     function matches(query, ...values) {
         return values.join(" ").toLocaleLowerCase().includes(query);
     }
@@ -275,7 +297,10 @@ DmeDialog {
         if (planner.selectedZoneId !== row.key)
             expandedMonster = "";
         planner.selectZone(row.key);
+        if (planner.selectedZoneId !== row.key)
+            return false;
         mapView.setBlackTekZonePreview(row.sourceFile || "", row.sourceFile ? row.name : "");
+        return true;
     }
     function selectAdjacentZone(offset) {
         if (!filteredZones.length)

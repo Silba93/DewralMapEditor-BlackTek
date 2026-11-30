@@ -61,6 +61,15 @@ positions = ["110:110:7"]
 spawn_type = "monster"
 policy = "relative"
 monsters = [{ name = "Ghost", interval = 60 }]
+
+[EmptyZone]
+positions = ["120:120:7"]
+spawn_type = "boss"
+policy = "fixed"
+
+[ProtectionZone]
+positions = ["100:100:7"]
+flags = ["protection"]
 )toml";
     expect(writeFile(zonePath, zones), "Write multi-floor and player-relative zone fixtures");
 
@@ -69,8 +78,11 @@ monsters = [{ name = "Ghost", interval = 60 }]
     expect(map.loadFile(mapPath), "Load the map with its linked BlackTek zone data");
     SpawnAnalysisRosters::Index index(map);
     const auto &all = index.zones();
-    expect(all.rosters.size() == 2,
-           "List fixed and player-relative zones in the map-wide roster index");
+    expect(all.rosters.size() == 3,
+           "List fixed, player-relative, and empty boss zones in the map-wide roster index");
+    expect(map.blackTekZoneAt(100, 100, 7).value("name").toString() == QStringLiteral("ProtectionZone")
+           && map.blackTekSpawnZoneAt(100, 100, 7, false).value("name").toString() == QStringLiteral("AcrossFloors"),
+           "Find the monster zone even under a smaller world zone");
 
     const SpawnAnalysisRosters::Roster *fixed = nullptr;
     for (const auto &roster : all.rosters) {
@@ -84,6 +96,15 @@ monsters = [{ name = "Ghost", interval = 60 }]
            "Expand weighted candidate lists into their named monster choices");
     expect(fixed->monsters[0].weight == 75 && fixed->monsters[1].weight == 25,
            "Retain server candidate weights in the zone roster");
+    const SpawnAnalysisRosters::Roster *empty = nullptr;
+    for (const auto &roster : all.rosters) {
+        if (roster.name == QStringLiteral("EmptyZone")) empty = &roster;
+    }
+    const auto hit = map.blackTekSpawnZoneAt(120, 120, 7, false);
+    expect(empty && hit.value("name").toString() == empty->name
+           && empty->key == QStringLiteral("blacktek:%1:%2").arg(hit.value("sourceFile").toString(), empty->name)
+           && empty->monsters.isEmpty(),
+           "Keep empty configured boss zones available as planner targets");
     expect(fixed->monsters[0].hasPosition && fixed->monsters[0].position.x == 100
            && fixed->monsters[0].position.y == 100 && fixed->monsters[0].position.z == 7,
            "Use the server's default zero offset at the range origin");

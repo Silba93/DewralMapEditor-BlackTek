@@ -208,6 +208,7 @@ public:
         emit viewFlagsChanged(); emit contentUpdated(); update();
     }
     Q_INVOKABLE QVariantMap findNumberedZones(int id = 0, bool selectionOnly = false) const;
+    Q_INVOKABLE QVariantMap spawnPlannerZoneAt(int x, int y, int floor) const;
     void renderCollectNumberedZones(std::array<std::vector<float>, 8> &out,
                                     std::array<std::vector<float>, 8> *borders = nullptr) const;
     int activeZone() const { return static_cast<int>(m_editController.activeZone()); }

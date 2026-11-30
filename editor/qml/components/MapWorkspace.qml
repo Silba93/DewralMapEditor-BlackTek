@@ -17,6 +17,7 @@ Item {
     required property var settings
     required property var propertiesDialog
     property var blackTekZonesDialog
+    property var spawnPlannerDialog
     property string labelPaintSource: ""
     property string labelPaintZone: ""
     required property var browseFieldDialog
@@ -206,6 +207,7 @@ Item {
         readonly property bool clipboardHasPosition: clipboardDestination.valid === true
 
         property var brushOptions: ({})
+        property var contextSpawnZone: ({})
         property var ctx: ({
                 singleTile: false,
                 hasSelectedItem: false,
@@ -254,6 +256,8 @@ Item {
             }
             onContextMenuRequested: (x, y) => {
                 mapArea.ctx = mapView.contextInfo();
+                mapArea.contextSpawnZone = workspace.spawnPlannerDialog
+                    ? mapView.spawnPlannerZoneAt(mapArea.ctx.x, mapArea.ctx.y, mapArea.ctx.z) : ({});
                 if (mapArea.ctx.teleport === true)
                     workspace.refreshContextClipboard();
                 mapArea.brushOptions = ContextBrushes.options(mapArea.ctx, mapView,
@@ -385,6 +389,12 @@ Item {
                 visible: !!workspace.blackTekZonesDialog && !!Backend.otbmReader.blackTekSpawnMode
                     && !!Backend.otbmReader.blackTekZoneAt(mapArea.ctx.x, mapArea.ctx.y, mapArea.ctx.z).name
                 onTriggered: workspace.blackTekZonesDialog.openForZoneAt(mapArea.ctx.x, mapArea.ctx.y, mapArea.ctx.z)
+            }
+            DmeMenuItem {
+                objectName: "openSpawnInPlanner"
+                text: "Open in Spawn Planner"
+                visible: !!workspace.spawnPlannerDialog && !!mapArea.contextSpawnZone.key
+                onTriggered: workspace.spawnPlannerDialog.openForZone(mapArea.contextSpawnZone)
             }
             Action {
                 text: mapArea.ctx.targetCreature ? "Cut creature" : "Cut"

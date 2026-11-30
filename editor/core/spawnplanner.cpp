@@ -283,6 +283,10 @@ void SpawnPlanner::publishOverview()
 
 void SpawnPlanner::selectZone(const QString &id)
 {
+    // Map and linked zone edits are debounced. If the user opens a zone before
+    // that timer fires, rebuild the roster now so a newly created zone can be
+    // selected immediately.
+    if (m_mapTimer.isActive()) refreshOverview();
     if (!m_index || id.isEmpty()) return;
     const auto &rosters = m_index->zones().rosters;
     if (std::none_of(rosters.cbegin(), rosters.cend(), [&](const auto &r) { return r.key == id; })) return;

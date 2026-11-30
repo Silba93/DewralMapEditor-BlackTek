@@ -199,7 +199,11 @@ void appendBlackTekIndex(Result &zones, QVector<IndexedRoster> &indexedRosters,
                 QStringLiteral("Creatures in %1 without a set tile spawn at the start of the zone's range.")
                     .arg(zone.name));
         }
-        if (!roster.monsters.isEmpty()) {
+        // Keep configured monster and boss zones even when they currently have
+        // no creature entries. The planner can then open the zone as an empty
+        // roster and use it as a planning target.
+        if (!roster.monsters.isEmpty() || zone.spawnType == QLatin1String("monster")
+            || zone.spawnType == QLatin1String("boss")) {
             zones.diagnostics.append(indexed.diagnostics);
             zones.rosters.append(roster);
             indexedRosters.append(std::move(indexed));

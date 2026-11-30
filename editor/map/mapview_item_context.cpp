@@ -215,6 +215,20 @@ QVariantMap MapView::itemContextInfo(const OtbmMapItem &item, int index,
     return m;
 }
 
+QVariantMap MapView::spawnPlannerZoneAt(int x, int y, int floor) const
+{
+    if (!m_otbm || !m_otbm->isLoaded() || !m_otbm->blackTekSpawnMode()) return {};
+
+    // Look up the spawn even when a world zone overlaps the clicked tile.
+    auto zone = m_otbm->blackTekSpawnZoneAt(x, y, floor, false);
+    if (!zone.isEmpty()) {
+        zone.insert(QStringLiteral("key"), QStringLiteral("blacktek:%1:%2")
+                    .arg(zone.value(QStringLiteral("sourceFile")).toString(),
+                         zone.value(QStringLiteral("name")).toString()));
+    }
+    return zone;
+}
+
 QVariantMap MapView::contextInfo() const
 {
     const OtbmTile *tile = currentFloorTileAt(m_itemController.contextX(), m_itemController.contextY());

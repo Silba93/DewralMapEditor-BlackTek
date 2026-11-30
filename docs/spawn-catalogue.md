@@ -2,6 +2,8 @@
 
 DME reads spawn locations, names and schedules from the open map and its spawn data. A server can supply a JSON file to add its own fields, rankings and categories. You can open the planner without a data file and still inspect zones and painted areas.
 
+Right-click a BlackTek monster or boss zone and choose **Open in Spawn Planner** to see that zone's report.
+
 1. Generate a UTF-8 JSON file from your server data. Start with the [fictional catalogue](examples/spawn-catalogue.json).
 2. Use the names from your server's spawn files as each creature's `spawnKey`. Add aliases for any other names the map uses for the same creature.
 3. Open the map and go to **Tools → Spawn Planner**. Choose **Server folder…** to find the data, or **Open data file…** to pick the JSON file yourself. DME remembers the file for that map. It looks for `spawn_catalogue.json` or `monster_spawn_catalog.json` beside the map. If the map is in a folder called `world`, DME also checks the parent folder. The folder picker checks `data` and then the selected folder.

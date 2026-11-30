@@ -143,6 +143,25 @@ Item {
             tryVerify(() => tool.opened && tool.width >= 600)
         }
 
+        function test_opensWithRightClickedZoneSelected() {
+            verify(productionHost.ensureLoaded())
+            const tool = productionHost.item
+            tool.zoneFilter = "something else"
+            tool.page = "coverage"
+            Backend.spawnPlanner.selectPaintedArea()
+            verify(tool.openForZone({key: "blacktek:cave", name: "Cave", sourceFile: "cave.toml"}))
+            tryVerify(() => tool.opened)
+            compare(Backend.spawnPlanner.selectedZoneId, "blacktek:cave")
+            compare(tool.page, "zones")
+            compare(tool.zoneFilter, "")
+            verify(!tool.areaSelected)
+            compare(mockMapView.previewSource, "cave.toml")
+            compare(mockMapView.previewName, "Cave")
+            verify(tool.openForZone({key: "legacy:rat", name: "Rat field"}))
+            compare(Backend.spawnPlanner.selectedZoneId, "legacy:rat")
+            compare(mockMapView.previewSource, "")
+        }
+
         function test_sortByConfiguredFieldLeavesUnknownValuesLast() {
             Backend.spawnPlanner.zones = [
                 {key: "a", name: "A", fields: {}},

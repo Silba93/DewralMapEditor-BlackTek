@@ -445,7 +445,7 @@ DmeWindow {
         animationPreviewDialog: animationPreviewDialog
         blackTekZonesDialog: blackTekZonesDialog
         numberedZonesDialog: numberedZonesDialog
-        spawnPlannerDialog: spawnPlannerDialog
+        spawnPlannerDialog: spawnPlannerTool
         mapPropertiesDialog: mapPropsDialog
         statsDialog: statsDialog
         brushEditorDialog: brushEditorDialog
@@ -878,6 +878,7 @@ DmeWindow {
         settings: prefs
         propertiesDialog: propsDialog
         blackTekZonesDialog: blackTekZonesDialog
+        spawnPlannerDialog: spawnPlannerTool
         browseFieldDialog: browseFieldDialog
         paletteNavigator: palette
     }
@@ -1158,10 +1159,13 @@ DmeWindow {
     }
 
     QtObject {
-        id: spawnPlannerDialog
+        id: spawnPlannerTool
         function open() {
             if (!spawnPlannerLoader.ensureLoaded()) return false;
             spawnPlannerLoader.item.openPlanner();
+        }
+        function openForZone(zone) {
+            return spawnPlannerLoader.ensureLoaded() && spawnPlannerLoader.item.openForZone(zone);
         }
     }
     LazyToolHost {
