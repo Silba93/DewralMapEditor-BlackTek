@@ -339,6 +339,9 @@ bool MapView::loadMap(const QString &path, bool blackTek, bool recovery)
             }
 
             bool adopted = false;
+            guard->stopSpawnAnalysisPainting();
+            guard->clearSpawnAnalysisFootprint();
+            guard->m_spawnAnalysisMapPath.clear();
             {
                 std::lock_guard<std::recursive_mutex> lock(guard->m_dataMutex);
                 guard->m_chunkStore.tiles() = std::move(result->floorIndex);
@@ -442,6 +445,9 @@ void MapView::rebuildAtlas()
 void MapView::setOtbm(OtbmReader *reader)
 {
     if (m_otbm == reader) return;
+    stopSpawnAnalysisPainting();
+    clearSpawnAnalysisFootprint();
+    m_spawnAnalysisMapPath.clear();
     if (m_blackTekZonePaintActive) stopBlackTekZonePainting();
     m_blackTekZonePreviewSource.clear();
     m_blackTekZonePreviewName.clear();
@@ -491,6 +497,94 @@ void MapView::setOtbm(OtbmReader *reader)
         });
     emit readersChanged();
     onMapLoaded();
+}
+
+void MapView::setSpawnAnalysisEraseMode(bool erase)
+{
+    if (m_spawnAnalysisEraseMode == erase) return;
+    m_spawnAnalysisEraseMode = erase;
+    emit spawnAnalysisPaintingChanged();
+}
+
+int MapView::spawnAnalysisFootprintFloorCount() const
+{
+    QSet<int> floors;
+    for (quint64 key : m_spawnAnalysisFootprint)
+        floors.insert(selZ(key));
+    return floors.size();
+}
+
+QVariantList MapView::spawnAnalysisFootprintTiles() const
+{
+    QVariantList result;
+    result.reserve(m_spawnAnalysisFootprint.size());
+    for (quint64 key : m_spawnAnalysisFootprint)
+        result.append(QVariantMap{{"x", selX(key)}, {"y", selY(key)}, {"z", selZ(key)}});
+    return result;
+}
+
+void MapView::startSpawnAnalysisPainting()
+{
+    if (m_spawnAnalysisPainting) return;
+    setSpawnAnalysisFootprintVisible(true);
+    m_spawnAnalysisPainting = true;
+    m_spawnAnalysisDrawing = false;
+    emit spawnAnalysisPaintingChanged();
+    emit contentUpdated();
+    update();
+}
+
+void MapView::setSpawnAnalysisFootprintVisible(bool visible)
+{
+    if (m_spawnAnalysisFootprintVisible == visible) return;
+    m_spawnAnalysisFootprintVisible = visible;
+    ++m_metadataOverlayVersion;
+    emit spawnAnalysisFootprintVisibilityChanged();
+    emit contentUpdated();
+    update();
+}
+
+void MapView::stopSpawnAnalysisPainting()
+{
+    if (!m_spawnAnalysisPainting && !m_spawnAnalysisDrawing) return;
+    m_spawnAnalysisPainting = false;
+    m_spawnAnalysisDrawing = false;
+    emit spawnAnalysisPaintingChanged();
+    emit contentUpdated();
+    update();
+}
+
+void MapView::clearSpawnAnalysisFootprint()
+{
+    if (m_spawnAnalysisFootprint.isEmpty()) return;
+    m_spawnAnalysisFootprint.clear();
+    ++m_metadataOverlayVersion;
+    emit spawnAnalysisFootprintChanged();
+    emit contentUpdated();
+    update();
+}
+
+bool MapView::paintSpawnAnalysisAt(int cx, int cy, bool erase)
+{
+    bool changed = false;
+    const int floor = m_spawnAnalysisDrawing
+        ? m_spawnAnalysisStrokeFloor : m_navigationController.floor();
+    for (int dy = -m_brushController.size(); dy <= m_brushController.size(); ++dy) {
+        for (int dx = -m_brushController.size(); dx <= m_brushController.size(); ++dx) {
+            if (!brushCovers(dx, dy)) continue;
+            const int x = cx + dx;
+            const int y = cy + dy;
+            if (x < 0 || x > 65535 || y < 0 || y > 65535) continue;
+            const quint64 key = selKey(x, y, floor);
+            if (erase) {
+                changed |= m_spawnAnalysisFootprint.remove(key) != 0;
+            } else if (!m_spawnAnalysisFootprint.contains(key)) {
+                m_spawnAnalysisFootprint.insert(key);
+                changed = true;
+            }
+        }
+    }
+    return changed;
 }
 
 void MapView::setOtb(OtbReader *reader)
@@ -578,10 +672,15 @@ void MapView::setFloor(int floor)
     if (m_navigationController.floor() == floor) return;
     clearTerrainPreview();
     cancelLasso();
+    if (m_spawnAnalysisDrawing) {
+        m_spawnAnalysisDrawing = false;
+        m_pointerMovePending = false;
+    }
     m_navigationController.floor() = floor;
     if (m_selectionController.moving())
         m_selectionController.moveChanged() = m_selectionController.moveChanged() || m_navigationController.floor() != m_selectionController.moveSourceZ();
     emit floorChanged();
+    if (!m_spawnAnalysisFootprint.isEmpty()) emit spawnAnalysisFootprintChanged();
 
     emit contentUpdated(); update();
 }
@@ -1023,6 +1122,19 @@ bool MapView::useGroundBrushName(const QString &name)
 
 void MapView::onMapLoaded()
 {
+    if (!m_otbm || !m_otbm->isLoaded()) {
+        stopSpawnAnalysisPainting();
+        clearSpawnAnalysisFootprint();
+        m_spawnAnalysisMapPath.clear();
+    }
+    if (m_otbm && m_otbm->isLoaded()) {
+        const QString path = m_otbm->filePath();
+        if (!m_spawnAnalysisMapPath.isEmpty() && m_spawnAnalysisMapPath != path) {
+            stopSpawnAnalysisPainting();
+            clearSpawnAnalysisFootprint();
+        }
+        m_spawnAnalysisMapPath = path;
+    }
     if (m_blackTekZonePaintActive) stopBlackTekZonePainting();
     invalidateMapQuery();
     if (activeZone() == 64 && (!m_otbm || !m_otbm->numberedZonesEnabled())) setActiveZone(0);

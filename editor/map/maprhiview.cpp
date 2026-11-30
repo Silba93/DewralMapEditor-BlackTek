@@ -476,6 +476,10 @@ public:
             uploadDyn(m_blackTekPaintVbo, m_blackTekPaintInst, m_blackTekPaintCount);
             m_blackTekPaintVersion = blackTekPaintVersion;
 
+            src->renderCollectSpawnAnalysisFootprint(m_spawnAnalysisFootprintInst);
+            uploadDyn(m_spawnAnalysisFootprintVbo, m_spawnAnalysisFootprintInst,
+                      m_spawnAnalysisFootprintCount);
+
             src->renderCollectSpawnMarkInstances(m_spawnInst, m_spawnSelInst, &m_spawnFillInst);
             uploadDyn(m_spawnFillVbo, m_spawnFillInst, m_spawnFillCount);
             uploadDyn(m_spawnVbo, m_spawnInst, m_spawnCount);
@@ -676,6 +680,8 @@ public:
                    QVector4D(1.0f, 0.694f, 0.267f, 0.9f), matrix);
         rectangles(draws, m_blackTekPaintVbo, m_blackTekPaintCount,
                    QVector4D(1.0f, 0.804f, 0.251f, 0.62f), matrix);
+        rectangles(draws, m_spawnAnalysisFootprintVbo, m_spawnAnalysisFootprintCount,
+                   QVector4D(0.42f, 0.88f, 0.62f, 0.38f), matrix);
         // Draw numbered zones last so PZ/house fills cannot cover their borders.
         for (int i = 0; i < 8; ++i) {
             const auto color = numberedZoneColors()[i];
@@ -828,6 +834,7 @@ public:
         m_blackTekBorderVbo.resetGpu();
         m_blackTekMarkerVbo.resetGpu();
         m_blackTekPaintVbo.resetGpu();
+        m_spawnAnalysisFootprintVbo.resetGpu();
         for (auto &buffer : m_numberedZoneVbo) buffer.resetGpu();
         for (auto &buffer : m_numberedZoneBorderVbo) buffer.resetGpu();
         for (auto &buffer : m_zoneBorderVbo) buffer.resetGpu();
@@ -990,6 +997,9 @@ public:
     std::vector<float> m_blackTekPaintInst;
     int m_blackTekPaintCount = 0;
     quint64 m_blackTekPaintVersion = std::numeric_limits<quint64>::max();
+    MapRenderBuffer m_spawnAnalysisFootprintVbo;
+    std::vector<float> m_spawnAnalysisFootprintInst;
+    int m_spawnAnalysisFootprintCount = 0;
 
     FloorLight m_floorLights[16];
     quint32 m_lightVer = 0;

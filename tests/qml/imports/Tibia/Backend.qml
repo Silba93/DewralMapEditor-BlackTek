@@ -199,6 +199,30 @@ QtObject {
         function resetUiColor(key) { const copy = Object.assign({}, colorOverrides); delete copy[key]; colorOverrides = copy; colorsChanged(); }
         function resetUiColors() { colorOverrides = ({}); colorsChanged(); }
     }
+    property QtObject spawnPlanner: QtObject {
+        property string cataloguePath: ""
+        property int catalogueSize: 0
+        property bool hasCatalogue: false
+        property var fields: []
+        property string coverageLabel: "Unplaced entries"
+        property bool catalogueLoading: false
+        property string errorString: ""
+        property var zones: []
+        property var gaps: []
+        property var scope: ({})
+        property string selectedZoneId: ""
+        property bool paintedAreaSelected: false
+        property var openedMap: null
+        signal overviewChanged()
+        function open(mapView) { openedMap = mapView; }
+        function close() { openedMap = null; }
+        function loadCatalogue(file) { cataloguePath = String(file); }
+        function loadCatalogueFolder(folder) { cataloguePath = String(folder) + "/data/spawn_catalogue.json"; }
+        function reloadCatalogue() {}
+        function selectZone(id) { selectedZoneId = id; paintedAreaSelected = false; }
+        function selectBlackTekZone(source, name) { selectZone(source + ":" + name); }
+        function selectPaintedArea() { paintedAreaSelected = true; selectedZoneId = ""; }
+    }
     property QtObject fileTools: QtObject {
         property string text: ""
         function findByExt(folder,ext,preferred){return folder+"/"+preferred;}

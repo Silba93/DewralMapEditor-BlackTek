@@ -340,6 +340,31 @@ void MapView::mousePressEvent(QMouseEvent *event)
         return;
     }
 
+    if (m_spawnAnalysisPainting
+        && (event->button() == Qt::LeftButton || event->button() == Qt::RightButton)) {
+        const QPoint tile = tileAtScreen(event->position());
+        m_spawnAnalysisDrawing = true;
+        m_spawnAnalysisStrokeFloor = m_navigationController.floor();
+        m_spawnAnalysisStrokeErase = event->button() == Qt::RightButton
+            || m_spawnAnalysisEraseMode
+            || (event->modifiers() & Qt::ControlModifier) != 0;
+        m_spawnAnalysisLastX = tile.x();
+        m_spawnAnalysisLastY = tile.y();
+        if (paintSpawnAnalysisAt(tile.x(), tile.y(), m_spawnAnalysisStrokeErase)) {
+            ++m_metadataOverlayVersion;
+            emit spawnAnalysisFootprintChanged();
+            emit contentUpdated();
+            update();
+        }
+        m_hoverX = tile.x();
+        m_hoverY = tile.y();
+        updateHoverText();
+        emit contentUpdated();
+        update();
+        event->accept();
+        return;
+    }
+
     if(m_generationPaintMode&&m_generationInputBlocked&&(event->button()==Qt::LeftButton||event->button()==Qt::RightButton)){event->accept();return;}
     if(m_generationPaintMode==5&&(event->button()==Qt::LeftButton||event->button()==Qt::RightButton)){
         const QPoint tile=tileAtScreen(event->position());m_generationDrawing=true;
@@ -573,6 +598,10 @@ void MapView::mousePressEvent(QMouseEvent *event)
 
 void MapView::mouseDoubleClickEvent(QMouseEvent *event)
 {
+    if (m_spawnAnalysisPainting) {
+        event->accept();
+        return;
+    }
     if (event->button() != Qt::LeftButton
         || event->modifiers().testAnyFlags(Qt::ShiftModifier
                                            | Qt::ControlModifier
@@ -641,6 +670,36 @@ bool MapView::advancePointerFrame()
 
 void MapView::processPointerMove(const QPointF &pos, bool hoverOnly)
 {
+    if (m_spawnAnalysisPainting && m_spawnAnalysisDrawing && !hoverOnly) {
+        const QPoint tile = tileAtScreen(pos);
+        int x = m_spawnAnalysisLastX;
+        int y = m_spawnAnalysisLastY;
+        const int dx = std::abs(tile.x() - x);
+        const int sx = x < tile.x() ? 1 : -1;
+        const int dy = -std::abs(tile.y() - y);
+        const int sy = y < tile.y() ? 1 : -1;
+        int error = dx + dy;
+        bool footprintChanged = false;
+        for (;;) {
+            footprintChanged |= paintSpawnAnalysisAt(x, y, m_spawnAnalysisStrokeErase);
+            if (x == tile.x() && y == tile.y()) break;
+            const int doubledError = 2 * error;
+            if (doubledError >= dy) { error += dy; x += sx; }
+            if (doubledError <= dx) { error += dx; y += sy; }
+        }
+        m_spawnAnalysisLastX = tile.x();
+        m_spawnAnalysisLastY = tile.y();
+        m_hoverX = tile.x();
+        m_hoverY = tile.y();
+        updateHoverText();
+        if (footprintChanged) {
+            ++m_metadataOverlayVersion;
+            emit spawnAnalysisFootprintChanged();
+            emit contentUpdated();
+            update();
+        }
+        return;
+    }
     if(m_generationPaintMode==5&&m_generationDrawing){m_hoverX=tileAtScreen(pos).x();m_hoverY=tileAtScreen(pos).y();updateHoverText();return;}
     if (m_generationPaintMode && m_generationDrawing && !hoverOnly) {
         const QPoint tile=tileAtScreen(pos);paintGenerationAt(tile,m_generationErasing);
@@ -741,6 +800,14 @@ void MapView::processPointerMove(const QPointF &pos, bool hoverOnly)
 
 void MapView::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (m_spawnAnalysisPainting && m_spawnAnalysisDrawing
+        && (event->button() == Qt::LeftButton || event->button() == Qt::RightButton)) {
+        processPointerMove(event->position(), false);
+        m_spawnAnalysisDrawing = false;
+        m_pointerMovePending = false;
+        event->accept();
+        return;
+    }
     if(m_generationPaintMode&&m_generationInputBlocked&&!m_generationDrawing&&!m_navigationController.panning()
        &&(event->button()==Qt::LeftButton||event->button()==Qt::RightButton)){event->accept();return;}
     if(m_generationPaintMode==5&&m_generationDrawing){m_generationDrawing=false;m_pointerMovePending=false;emit generationStrokeFinished();event->accept();return;}
@@ -853,6 +920,7 @@ void MapView::mouseUngrabEvent()
     m_navigationController.panning() = false;
     m_brushController.finishStroke();
     m_pointerMovePending = false;
+    m_spawnAnalysisDrawing = false;
     if (m_pathBuilder.drawing()) {
         m_pathBuilder.finish();
         emit pathBuilderChanged();
@@ -924,6 +992,11 @@ void MapView::setTileSizeAt(int newSize, qreal px, qreal py)
 
 void MapView::keyPressEvent(QKeyEvent *event)
 {
+    if (m_spawnAnalysisPainting && event->key() == Qt::Key_Escape) {
+        stopSpawnAnalysisPainting();
+        event->accept();
+        return;
+    }
     if (m_blackTekZonePaintActive && event->key() == Qt::Key_Escape) {
         if (m_brushController.painting()) commitBlackTekZoneStroke();
         m_brushController.setPainting(false);

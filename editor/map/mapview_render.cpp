@@ -1014,6 +1014,33 @@ void MapView::renderCollectBlackTekPaintPreview(std::vector<float> &out) const
     }
 }
 
+void MapView::renderCollectSpawnAnalysisFootprint(std::vector<float> &out) const
+{
+    out.clear();
+    if (!m_spawnAnalysisFootprintVisible || m_spawnAnalysisFootprint.isEmpty()) return;
+    const int floor = m_navigationController.floor();
+    const double tileSize = std::max(1, m_navigationController.tileSize());
+    constexpr int cacheMarginTiles = 16;
+    const int left = static_cast<int>(std::floor(m_navigationController.originX()))
+                   - cacheMarginTiles;
+    const int top = static_cast<int>(std::floor(m_navigationController.originY()))
+                  - cacheMarginTiles;
+    const int right = static_cast<int>(std::ceil(m_navigationController.originX()
+                        + width() / tileSize)) + cacheMarginTiles;
+    const int bottom = static_cast<int>(std::ceil(m_navigationController.originY()
+                         + height() / tileSize)) + cacheMarginTiles;
+    for (quint64 position : m_spawnAnalysisFootprint) {
+        if (selZ(position) != floor) continue;
+        const int x = selX(position);
+        const int y = selY(position);
+        if (x < left || x > right || y < top || y > bottom) continue;
+        out.insert(out.end(), {static_cast<float>(x * kSprite),
+                               static_cast<float>(y * kSprite),
+                               static_cast<float>(kSprite),
+                               static_cast<float>(kSprite)});
+    }
+}
+
 void MapView::renderCollectZoneMarkInstances(std::vector<float> &outHouse,
                                          std::vector<float> &outSelectedHouse,
                                          std::vector<float> &outPz,

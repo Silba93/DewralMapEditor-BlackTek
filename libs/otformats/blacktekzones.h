@@ -13,6 +13,7 @@ struct BlackTekZone
         QString category;
         QString name;
         QStringList names;
+        QVector<quint16> weights;
         int index = 0;
         Position3D position;
         bool hasPosition = false;
@@ -24,6 +25,7 @@ struct BlackTekZone
     QString name;
     QString sourceFile;
     QString spawnType;
+    QString policy;
     QStringList flags;
     bool hasFlags = false;
     bool protection = false;

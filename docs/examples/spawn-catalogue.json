@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 2,
+  "fields": [
+    {
+      "id": "crew",
+      "label": "Recommended crew",
+      "type": "number",
+      "summary": "average",
+      "decimals": 1,
+      "sortable": true,
+      "coverage": {"label": "Crew size bands", "bandSize": 2}
+    },
+    {
+      "id": "response",
+      "label": "Patrol response",
+      "type": "category",
+      "summary": "mix",
+      "order": ["Watch", "Pursue", "Call for aid"],
+      "sortable": true,
+      "coverage": {"label": "Patrol responses"}
+    },
+    {
+      "id": "credit",
+      "label": "Survey credits",
+      "type": "number",
+      "summary": "sum",
+      "sortable": true
+    },
+    {
+      "id": "salvage",
+      "label": "Salvage",
+      "type": "table",
+      "columns": [
+        {"id": "description", "label": "Material"},
+        {"id": "quantity", "label": "Quantity"}
+      ]
+    }
+  ],
+  "creatures": [
+    {
+      "spawnKey": "Tin Lookout",
+      "values": {
+        "crew": 2,
+        "response": "Watch",
+        "credit": 0,
+        "salvage": [{"description": "Glass lens", "quantity": "1"}]
+      }
+    },
+    {
+      "spawnKey": "Copper Courier",
+      "values": {"crew": 4, "response": "Call for aid", "credit": 12}
+    },
+    {
+      "spawnKey": "Unplaced Surveyor",
+      "values": {"response": "Pursue"}
+    }
+  ],
+  "categories": [
+    {
+      "label": "Large crew with a credit reward",
+      "all": [
+        {"field": "crew", "op": "gte", "value": 3},
+        {"field": "credit", "op": "gt", "value": 0}
+      ]
+    }
+  ],
+  "coverageLabel": "Unplaced creatures"
+}

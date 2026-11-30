@@ -445,6 +445,7 @@ DmeWindow {
         animationPreviewDialog: animationPreviewDialog
         blackTekZonesDialog: blackTekZonesDialog
         numberedZonesDialog: numberedZonesDialog
+        spawnPlannerDialog: spawnPlannerDialog
         mapPropertiesDialog: mapPropsDialog
         statsDialog: statsDialog
         brushEditorDialog: brushEditorDialog
@@ -1154,6 +1155,29 @@ DmeWindow {
         toolSource: Qt.resolvedUrl("tools/MapAnalyzerDialogTool.qml")
         initialProperties: ({environment: toolEnvironment()})
         onLoadFailed: message => app.showToast(message)
+    }
+
+    QtObject {
+        id: spawnPlannerDialog
+        function open() {
+            if (!spawnPlannerLoader.ensureLoaded()) return false;
+            spawnPlannerLoader.item.openPlanner();
+        }
+    }
+    LazyToolHost {
+        id: spawnPlannerLoader
+        toolSource: Qt.resolvedUrl("dialogs/SpawnPlannerDialog.qml")
+        initialProperties: ({mapView: workspace.mapView, zoneEditor: blackTekZonesDialog})
+        onLoadFailed: message => app.showToast(message)
+        Connections {
+            target: spawnPlannerLoader.item
+            function onClosed() {
+                Qt.callLater(() => {
+                    if (spawnPlannerLoader.item && !spawnPlannerLoader.item.visible)
+                        spawnPlannerLoader.active = false;
+                });
+            }
+        }
     }
 
     QtObject {

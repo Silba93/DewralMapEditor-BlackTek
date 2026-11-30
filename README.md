@@ -99,6 +99,14 @@ preview the affected elements and save overrides. See [UI Colorize](docs/ui-colo
 and map layer visibility. Houses use violet overlays and visible exit markers;
 spawns use square coverage outlines. See [zone display](docs/zone-display.md).
 
+**Tools → Spawn Planner** inspects spawn rosters in zones or areas painted
+across floors. A server catalogue defines the fields, rankings and coverage
+views. Bygone Illusion BlackTek writes its own catalogue to
+`data/monster_spawn_catalog.json` at startup, with definitions for XP and gold potential.
+Choose **Server folder** or load the JSON directly through **Load export**.
+Other servers can supply their own fields and scores. See the [catalogue format](docs/spawn-catalogue.md)
+and [fictional example](docs/examples/spawn-catalogue.json).
+
 Loading measurements and profiling instructions are documented in
 [map loading performance](docs/map-loading-performance.md).
 

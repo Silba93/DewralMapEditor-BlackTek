@@ -30,6 +30,7 @@ DmeMenuBar {
     property var animationPreviewDialog
     property var blackTekZonesDialog
     property var numberedZonesDialog
+    property var spawnPlannerDialog
     required property var mapPropertiesDialog
     required property var statsDialog
     required property var brushEditorDialog
@@ -418,6 +419,11 @@ DmeMenuBar {
             enabled: Backend.otbmReader.loaded
             onTriggered: menuBar.statsDialog.open()
         }
+        Action {
+            text: "Spawn Planner..."
+            enabled: Backend.otbmReader.loaded && !!menuBar.spawnPlannerDialog
+            onTriggered: menuBar.spawnPlannerDialog.open()
+        }
     }
 
     DmeMenu {
@@ -540,6 +546,11 @@ DmeMenuBar {
             visible: !!menuBar.blackTekZonesDialog && !!Backend.otbmReader.blackTekSpawnMode
             enabled: !!menuBar.blackTekZonesDialog && !!Backend.otbmReader.blackTekSpawnMode && Backend.otbmReader.loaded
             onTriggered: menuBar.blackTekZonesDialog.open()
+        }
+        DmeMenuItem {
+            text: "Spawn Planner..."
+            enabled: Backend.otbmReader.loaded && !!menuBar.spawnPlannerDialog
+            onTriggered: menuBar.spawnPlannerDialog.open()
         }
         Action {
             text: "Numbered zones..."

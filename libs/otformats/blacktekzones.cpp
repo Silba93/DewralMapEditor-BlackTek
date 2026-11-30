@@ -170,6 +170,7 @@ QString collectEntries(const toml::table &table, BlackTekZone &zone, const ZoneD
                     }
                     appendName(*choiceName, optionLabel);
                     const auto weight = diagnostics.unsignedField(*choice, "chance", 100u, optionLabel + QLatin1Char('.'));
+                    creature.weights.append(static_cast<quint16>(weight));
                     if (weight > std::numeric_limits<uint16_t>::max())
                         diagnostics.warn(QStringLiteral("%1chance exceeds the server's 16-bit weight")
                                          .arg(optionLabel + QLatin1Char('.')));
@@ -179,6 +180,7 @@ QString collectEntries(const toml::table &table, BlackTekZone &zone, const ZoneD
             }
         } else if (name && !name->empty()) {
             appendName(*name, label);
+            creature.weights.append(100);
         }
         if (names.isEmpty())
             diagnostics.warn(QStringLiteral("%1 has no usable creature name").arg(label));
@@ -268,6 +270,7 @@ BlackTekZoneLoadResult BlackTekZones::parse(const QString &path, const QByteArra
             const ZoneDiagnostics diagnostics(result.warnings, path, zone.name);
             validateRules(*table, diagnostics);
             const auto policy = (*table)["policy"].value_or(std::string_view{});
+            zone.policy = QString::fromUtf8(policy.data(), static_cast<qsizetype>(policy.size()));
             zone.playerRelative = policy == "relative";
             zone.staged = policy == "staged";
             if (auto range = table->get_as<toml::table>("range")) {

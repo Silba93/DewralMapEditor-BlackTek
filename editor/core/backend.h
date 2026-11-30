@@ -23,6 +23,7 @@
 #include "brushstore.h"
 #include "uitheme.h"
 #include "creaturestore.h"
+#include "spawnplanner.h"
 #include "aimapassistant.h"
 #include "updateservice.h"
 #include "worktimerservice.h"
@@ -51,6 +52,7 @@ class Backend : public QObject
     Q_PROPERTY(OtfiReader *otfiReader READ otfiReader CONSTANT)
     Q_PROPERTY(UiTheme *uiTheme READ uiTheme CONSTANT)
     Q_PROPERTY(CreatureStore *creatureStore READ creatureStore CONSTANT)
+    Q_PROPERTY(SpawnPlanner *spawnPlanner READ spawnPlanner CONSTANT)
     Q_PROPERTY(ItemsXmlReader *itemsXml READ itemsXml CONSTANT)
     Q_PROPERTY(AiMapAssistant *aiMapAssistant READ aiMapAssistant CONSTANT)
     Q_PROPERTY(UpdateService *updateService READ updateService CONSTANT)
@@ -80,6 +82,7 @@ public:
     OtfiReader *otfiReader() { return &m_otfiReader; }
     UiTheme *uiTheme() { return &m_uiTheme; }
     CreatureStore *creatureStore() { return &m_creatureStore; }
+    SpawnPlanner *spawnPlanner() { return &m_spawnPlanner; }
     ItemsXmlReader *itemsXml() { return &m_itemsXml; }
     AiMapAssistant *aiMapAssistant() { return &m_aiMapAssistant; }
     UpdateService *updateService() { return &m_updateService; }
@@ -134,6 +137,7 @@ private:
     TilesetStore m_tilesetStore;
     BrushStore m_brushStore;
     CreatureStore m_creatureStore;
+    SpawnPlanner m_spawnPlanner;
     OtfiReader m_otfiReader;
     UiTheme m_uiTheme;
     AiMapAssistant m_aiMapAssistant;

@@ -149,6 +149,12 @@ add_executable(DewralMapEditor
     editor/core/documentmanager.h
     editor/core/creaturestore.cpp
     editor/core/creaturestore.h
+    editor/core/spawnanalysisrosters.cpp
+    editor/core/spawnanalysisrosters.h
+    editor/core/spawncatalogue.cpp
+    editor/core/spawncatalogue.h
+    editor/core/spawnplanner.cpp
+    editor/core/spawnplanner.h
     editor/core/creaturefilter.cpp
     editor/core/creaturefilter.h
     editor/core/updateservice.cpp
@@ -282,6 +288,7 @@ qt_add_qml_module(DewralMapEditor
         editor/core/brushstore.h
         editor/core/uitheme.h
         editor/core/creaturestore.h
+        editor/core/spawnplanner.h
         editor/core/creaturefilter.h
         editor/core/updateservice.h
         editor/core/activityservice.h
@@ -314,6 +321,18 @@ target_link_libraries(DewralMapEditor
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(spawn_analysis_report_test EXCLUDE_FROM_ALL
+        tests/spawn_analysis_report_test.cpp editor/core/spawncatalogue.cpp)
+    target_include_directories(spawn_analysis_report_test PRIVATE editor/core)
+    target_link_libraries(spawn_analysis_report_test PRIVATE Qt6::Core)
+    add_test(NAME spawn_analysis_report COMMAND spawn_analysis_report_test)
+    add_executable(spawn_analysis_rosters_test EXCLUDE_FROM_ALL
+        tests/spawn_analysis_rosters_test.cpp editor/core/spawnanalysisrosters.cpp)
+    target_include_directories(spawn_analysis_rosters_test PRIVATE editor/core libs/otformats)
+    target_link_libraries(spawn_analysis_rosters_test PRIVATE OTFormats Qt6::Core)
+    add_test(NAME spawn_analysis_rosters COMMAND spawn_analysis_rosters_test)
+    set_tests_properties(spawn_analysis_report spawn_analysis_rosters PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     add_executable(doodad_image_test EXCLUDE_FROM_ALL
         tests/doodad_image_test.cpp editor/core/doodadimage.cpp editor/core/brushstore.cpp)
     target_include_directories(doodad_image_test PRIVATE editor/core)

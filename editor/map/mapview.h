@@ -137,6 +137,11 @@ class MapView : public QQuickItem
     Q_PROPERTY(QString blackTekZonePaintPreset READ blackTekZonePaintPreset NOTIFY blackTekZonePaintChanged)
     Q_PROPERTY(bool blackTekZonePaintCanAdvance READ blackTekZonePaintCanAdvance NOTIFY blackTekZonePaintChanged)
     Q_PROPERTY(QVariantList blackTekZonePaintPreview READ blackTekZonePaintPreview NOTIFY blackTekZonePaintPreviewChanged)
+    Q_PROPERTY(bool spawnAnalysisPainting READ spawnAnalysisPainting NOTIFY spawnAnalysisPaintingChanged)
+    Q_PROPERTY(bool spawnAnalysisEraseMode READ spawnAnalysisEraseMode WRITE setSpawnAnalysisEraseMode NOTIFY spawnAnalysisPaintingChanged)
+    Q_PROPERTY(int spawnAnalysisFootprintCount READ spawnAnalysisFootprintCount NOTIFY spawnAnalysisFootprintChanged)
+    Q_PROPERTY(int spawnAnalysisFootprintFloorCount READ spawnAnalysisFootprintFloorCount NOTIFY spawnAnalysisFootprintChanged)
+    Q_PROPERTY(bool spawnAnalysisFootprintVisible READ spawnAnalysisFootprintVisible NOTIFY spawnAnalysisFootprintVisibilityChanged)
 
     Q_PROPERTY(bool eraseMode READ eraseMode WRITE setEraseMode NOTIFY eraseModeChanged)
     Q_PROPERTY(bool pathBuilderActive READ pathBuilderActive NOTIFY pathBuilderChanged)
@@ -216,6 +221,21 @@ public:
     Q_INVOKABLE bool startBlackTekZoneTypePainting(const QVariantMap &options);
     Q_INVOKABLE void stopBlackTekZonePainting();
     Q_INVOKABLE void advanceBlackTekZonePainting();
+    bool spawnAnalysisPainting() const { return m_spawnAnalysisPainting; }
+    bool spawnAnalysisEraseMode() const { return m_spawnAnalysisEraseMode; }
+    void setSpawnAnalysisEraseMode(bool erase);
+    int spawnAnalysisFootprintCount() const { return m_spawnAnalysisFootprint.size(); }
+    int spawnAnalysisFootprintFloorCount() const;
+    bool spawnAnalysisFootprintVisible() const { return m_spawnAnalysisFootprintVisible; }
+    const QSet<quint64> &spawnAnalysisFootprint() const { return m_spawnAnalysisFootprint; }
+    Q_INVOKABLE QVariantList spawnAnalysisFootprintTiles() const;
+    Q_INVOKABLE bool containsSpawnAnalysisTile(int x, int y, int z) const {
+        return m_spawnAnalysisFootprint.contains(selKey(x, y, z));
+    }
+    Q_INVOKABLE void startSpawnAnalysisPainting();
+    Q_INVOKABLE void stopSpawnAnalysisPainting();
+    Q_INVOKABLE void clearSpawnAnalysisFootprint();
+    Q_INVOKABLE void setSpawnAnalysisFootprintVisible(bool visible);
     bool eraseMode() const { return m_editController.eraseMode(); }
     bool pathBuilderActive() const { return m_pathBuilder.active(); }
     bool pathBuilderDrawing() const { return m_pathBuilder.drawing(); }
@@ -612,6 +632,7 @@ public:
                                             std::vector<float> &outMarkers,
                                             std::vector<float> &outPaintPreview) const;
     void renderCollectBlackTekPaintPreview(std::vector<float> &out) const;
+    void renderCollectSpawnAnalysisFootprint(std::vector<float> &out) const;
     Q_INVOKABLE void setBlackTekZonePreview(const QString &sourceFile, const QString &name);
 
     bool renderRubberBandRect(double &x0, double &y0, double &x1, double &y1) const {
@@ -626,7 +647,8 @@ public:
     bool renderBrushRect(double &x0, double &y0, double &x1, double &y1) const {
         if (m_selectionController.moving() || m_selectionController.selecting() || m_editController.selectionMode()
             || m_hoverX < 0) return false;
-        if (!m_blackTekZonePaintActive && m_brushController.serverId() <= 0 && m_editController.activeZone() == 0
+        if (!m_blackTekZonePaintActive && !m_spawnAnalysisPainting
+            && m_brushController.serverId() <= 0 && m_editController.activeZone() == 0
             && !m_editController.eraseMode() && !m_brushController.optionalBorderBrush()) return false;
         const int r = m_brushController.size();
         x0 = static_cast<double>((m_hoverX - r) * kSprite);
@@ -864,6 +886,9 @@ signals:
     void activeZoneChanged();
     void blackTekZonePaintChanged();
     void blackTekZonePaintPreviewChanged();
+    void spawnAnalysisPaintingChanged();
+    void spawnAnalysisFootprintChanged();
+    void spawnAnalysisFootprintVisibilityChanged();
     void eraseModeChanged();
     void clipboardChanged();
     void pastingChanged();
@@ -1060,6 +1085,7 @@ private:
 
     void paintZoneAt(int cx, int cy);
     void paintBlackTekZoneAt(int cx, int cy);
+    bool paintSpawnAnalysisAt(int cx, int cy, bool erase);
     void commitBlackTekZoneStroke();
 
     void eraseAt(int cx, int cy);
@@ -1224,6 +1250,16 @@ private:
 
     bool m_dragDraw = false;
     bool m_blackTekZonePaintActive = false;
+    bool m_spawnAnalysisPainting = false;
+    bool m_spawnAnalysisEraseMode = false;
+    bool m_spawnAnalysisDrawing = false;
+    bool m_spawnAnalysisFootprintVisible = false;
+    bool m_spawnAnalysisStrokeErase = false;
+    int m_spawnAnalysisStrokeFloor = 0;
+    int m_spawnAnalysisLastX = 0;
+    int m_spawnAnalysisLastY = 0;
+    QSet<quint64> m_spawnAnalysisFootprint;
+    QString m_spawnAnalysisMapPath;
     QString m_blackTekZonePaintSource;
     QString m_blackTekZonePaintName;
     QVariantMap m_blackTekZonePaintOptions;
