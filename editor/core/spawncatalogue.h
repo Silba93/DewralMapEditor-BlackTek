@@ -9,7 +9,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
-// Evaluates a server-provided, schema-version-2 spawn catalogue without
+// Evaluates a server-provided spawn catalogue without
 // assigning domain-specific meaning to any field ID or value.
 class SpawnCatalogue
 {
@@ -58,7 +58,8 @@ private:
     static QString coverageBucket(const Field &field, const QVariant &value);
     static double median(QVector<double> values);
     bool conditionMatches(const QJsonObject &condition, const QVariantMap &values) const;
-    QString classification(const QVariantMap &values) const;
+    QJsonObject matchingCategory(const QVariantMap &values) const;
+    void applyCategory(QVariantMap &report) const;
 
     bool m_loaded = false;
     QString m_coverageLabel;

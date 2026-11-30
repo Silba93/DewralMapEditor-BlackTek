@@ -119,7 +119,7 @@ void appendBlackTekIndex(Result &zones, QVector<IndexedRoster> &indexedRosters,
                     indexed.areas.append(pointArea(position));
             }
             indexed.diagnostics.append(
-                QStringLiteral("%1: player-relative placement cannot be located on the map")
+                QStringLiteral("Where creatures appear in %1 depends on the player's location.")
                     .arg(zone.name));
         } else if (zone.hasRange) {
             roster.areaTileCount = areaTileCount(rangeArea(zone));
@@ -150,7 +150,7 @@ void appendBlackTekIndex(Result &zones, QVector<IndexedRoster> &indexedRosters,
                 continue;
             if (entry.names.isEmpty()) {
                 indexed.diagnostics.append(
-                    QStringLiteral("%1: %2 has no resolved monster name").arg(zone.name, entry.category));
+                    QStringLiteral("A spawn in %1 has no creature name (%2).").arg(zone.name, entry.category));
                 continue;
             }
 
@@ -196,7 +196,7 @@ void appendBlackTekIndex(Result &zones, QVector<IndexedRoster> &indexedRosters,
                     return !entry.hasPosition;
                 })) {
             indexed.diagnostics.append(
-                QStringLiteral("%1: entries without position spawn at the zone origin; range is zone coverage")
+                QStringLiteral("Creatures in %1 without a set tile spawn at the start of the zone's range.")
                     .arg(zone.name));
         }
         if (!roster.monsters.isEmpty()) {

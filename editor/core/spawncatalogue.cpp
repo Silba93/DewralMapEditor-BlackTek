@@ -95,7 +95,7 @@ bool SpawnCatalogue::loadFile(const QString &path, QString *error)
     const auto document = QJsonDocument::fromJson(file.readAll(), &parseError);
     if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
         if (error) *error = parseError.error != QJsonParseError::NoError
-            ? parseError.errorString() : QStringLiteral("The catalogue must be a JSON object.");
+            ? parseError.errorString() : QStringLiteral("The server data file must contain a JSON object.");
         return false;
     }
     return load(document.object(), error);
@@ -107,8 +107,6 @@ bool SpawnCatalogue::load(const QJsonObject &root, QString *error)
         if (error) *error = message;
         return false;
     };
-    if (root.value(QStringLiteral("schemaVersion")).toInt(-1) != 2)
-        return fail(QStringLiteral("Unsupported spawn catalogue schema version; expected 2."));
     for (const QString &key : {QStringLiteral("fields"), QStringLiteral("creatures"),
                                QStringLiteral("categories"), QStringLiteral("notes")})
         if (root.contains(key) && !root.value(key).isArray())
@@ -320,6 +318,9 @@ bool SpawnCatalogue::load(const QJsonObject &root, QString *error)
         if (stringValue(category, QStringLiteral("label")).isEmpty()
             || !category.value(QStringLiteral("all")).isArray())
             return fail(QStringLiteral("Each category requires a label and all conditions array."));
+        const auto description = category.value(QStringLiteral("description"));
+        if (!description.isUndefined() && !description.isString())
+            return fail(QStringLiteral("Category descriptions must be strings."));
         for (const QJsonValue &conditionValue : category.value(QStringLiteral("all")).toArray()) {
             if (!conditionValue.isObject()) return fail(QStringLiteral("Category conditions must be objects."));
             const QJsonObject condition = conditionValue.toObject();
@@ -450,7 +451,7 @@ bool SpawnCatalogue::conditionMatches(const QJsonObject &condition, const QVaria
     return op == QLatin1String("gte") && lhs >= rhs;
 }
 
-QString SpawnCatalogue::classification(const QVariantMap &values) const
+QJsonObject SpawnCatalogue::matchingCategory(const QVariantMap &values) const
 {
     if (values.isEmpty()) return {};
     for (const auto &entry : m_categoryRules) {
@@ -459,10 +460,22 @@ QString SpawnCatalogue::classification(const QVariantMap &values) const
         if (std::all_of(conditions.cbegin(), conditions.cend(), [&](const QJsonValue &condition) {
             return conditionMatches(condition.toObject(), values);
         })) {
-            return stringValue(rule, QStringLiteral("label"));
+            return rule;
         }
     }
     return {};
+}
+
+void SpawnCatalogue::applyCategory(QVariantMap &report) const
+{
+    if (report.value(QStringLiteral("uncertain")).toBool())
+        return;
+
+    const auto category = matchingCategory(report.value(QStringLiteral("fields")).toMap());
+    report.insert(QStringLiteral("identity"), stringValue(category, QStringLiteral("label")));
+    const auto description = stringValue(category, QStringLiteral("description"));
+    if (!description.isEmpty())
+        report.insert(QStringLiteral("identityDescription"), description);
 }
 
 QVariantMap SpawnCatalogue::analyze(const SpawnAnalysisRosters::Roster &roster,
@@ -679,9 +692,9 @@ QVariantMap SpawnCatalogue::analyze(const SpawnAnalysisRosters::Roster &roster,
     if (roster.walkableTileCount)
         result.insert(QStringLiteral("walkableTileCount"), *roster.walkableTileCount);
     if (uncertain)
-        result.insert("uncertainty", QStringLiteral("Some placements or catalogue records are unknown."));
+        result.insert("uncertainty", QStringLiteral("Some creature locations or stats are missing."));
     if (!partial.isEmpty())
-        result.insert("summaryNotice", QStringLiteral("Partial data: %1").arg(partial.join(QStringLiteral(", "))));
+        result.insert("summaryNotice", QStringLiteral("Missing for some creatures: %1").arg(partial.join(QStringLiteral(", "))));
     if (includeMonsters) {
         result.insert("monsters", monsterRows);
         result.insert("metricNotes", m_notes);
@@ -693,8 +706,7 @@ QVariantMap SpawnCatalogue::analyzeRoster(const SpawnAnalysisRosters::Roster &ro
 {
     auto result = analyze(roster, area, true);
     result.remove(QStringLiteral("_completeNumericFields"));
-    if (!result.value("uncertain").toBool())
-        result.insert("identity", classification(result.value("fields").toMap()));
+    applyCategory(result);
     return result;
 }
 
@@ -777,8 +789,7 @@ void SpawnCatalogue::buildBaseline(const QVector<SpawnAnalysisRosters::Roster> &
         m_peerMedians.insert(it.key(), median(it.value()));
     for (auto &entry : m_zoneSummaries) {
         auto summary = entry.toMap();
-        if (!summary.value("uncertain").toBool())
-            summary.insert("identity", classification(summary.value("fields").toMap()));
+        applyCategory(summary);
         entry = summary;
     }
 

@@ -1,5 +1,4 @@
 {
-  "schemaVersion": 2,
   "fields": [
     {
       "id": "crew",
@@ -8,7 +7,7 @@
       "summary": "average",
       "decimals": 1,
       "sortable": true,
-      "coverage": {"label": "Crew size bands", "bandSize": 2}
+      "coverage": {"label": "Crew sizes", "bandSize": 2}
     },
     {
       "id": "response",
@@ -20,8 +19,8 @@
       "coverage": {"label": "Patrol responses"}
     },
     {
-      "id": "credit",
-      "label": "Survey credits",
+      "id": "supplies",
+      "label": "Supplies dropped",
       "type": "number",
       "summary": "sum",
       "sortable": true
@@ -42,13 +41,13 @@
       "values": {
         "crew": 2,
         "response": "Watch",
-        "credit": 0,
+        "supplies": 0,
         "salvage": [{"description": "Glass lens", "quantity": "1"}]
       }
     },
     {
       "spawnKey": "Copper Courier",
-      "values": {"crew": 4, "response": "Call for aid", "credit": 12}
+      "values": {"crew": 4, "response": "Call for aid", "supplies": 12}
     },
     {
       "spawnKey": "Unplaced Surveyor",
@@ -57,12 +56,13 @@
   ],
   "categories": [
     {
-      "label": "Large crew with a credit reward",
+      "label": "Large crew, drops supplies",
+      "description": "Recommended for a crew of at least three. The creatures drop supplies.",
       "all": [
         {"field": "crew", "op": "gte", "value": 3},
-        {"field": "credit", "op": "gt", "value": 0}
+        {"field": "supplies", "op": "gt", "value": 0}
       ]
     }
   ],
-  "coverageLabel": "Unplaced creatures"
+  "coverageLabel": "Creatures without a spawn"
 }

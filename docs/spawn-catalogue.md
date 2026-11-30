@@ -1,19 +1,20 @@
 # Spawn Planner catalogue
 
-DME reads spawn locations, names and schedules from the open map and its spawn data. A server can supply a version 2 JSON catalogue to add its own fields, rankings and categories. You can open the planner without a catalogue and still inspect zones and painted areas.
+DME reads spawn locations, names and schedules from the open map and its spawn data. A server can supply a JSON file to add its own fields, rankings and categories. You can open the planner without a data file and still inspect zones and painted areas.
 
 1. Generate a UTF-8 JSON file from your server data. Start with the [fictional catalogue](examples/spawn-catalogue.json).
 2. Use the names from your server's spawn files as each creature's `spawnKey`. Add aliases for any other names the map uses for the same creature.
-3. Open the map in DME and go to **Tools → Spawn Planner**. Choose **Server folder…** for a local server checkout or its `data` folder. Use **Load export…** to pick a JSON file directly. DME remembers your choice for that saved map. It looks for `spawn_catalogue.json` or `monster_spawn_catalog.json` beside the map and in the parent directory when the map is in `world`. The folder picker checks `data` and then the selected folder for those filenames.
+3. Open the map and go to **Tools → Spawn Planner**. Choose **Server folder…** to find the data, or **Open data file…** to pick the JSON file yourself. DME remembers the file for that map. It looks for `spawn_catalogue.json` or `monster_spawn_catalog.json` beside the map. If the map is in a folder called `world`, DME also checks the parent folder. The folder picker checks `data` and then the selected folder.
 
 ## File structure
 
+Supply a JSON object. Every top-level key is optional.
+
 | Key | Purpose |
 | --- | --- |
-| `schemaVersion` | Set to `2`. |
 | `fields` | Optional ordered list describing the columns or values you want DME to show. |
 | `creatures` | Optional list of catalogue records. Each provided record needs a unique `spawnKey`. Optional `name` sets the display name, `aliases` supplies additional lookup names, and `values` maps field IDs to values. |
-| `categories` | Optional ordered list of naming rules for hunts. Each rule has a `label` and an `all` list of conditions. The first matching rule supplies the hunt label. |
+| `categories` | Optional ordered list of naming rules for hunts. Each rule has a `label` and an `all` list of conditions. The first match supplies the label and can provide a `description` for the selected hunt report. |
 | `coverageLabel` | Optional label for the list of catalogue creatures with no configured spawn. Set `excludeFromCoverage` to `true` on a creature to leave it out of coverage comparisons. |
 | `notes` | Optional list of plain text notes shown in report details. |
 
@@ -43,17 +44,17 @@ A `number` field can declare `derived` in place of `summary` and creature values
 | `ratio` | Set `numerator` and `denominator` to input references. `scale` is a positive multiplier and defaults to 1. The denominator can use `{ "geometry": "walkableTiles" }`. |
 | `weightedMedianIndex` | Set `inputs` to an array of `{ "field": "fieldId", "weight": 1 }` objects with distinct fields and positive weights. DME divides each value by its median among mapped zones with complete, positive values for that input. It takes the weighted mean of the resulting ratios and multiplies it by 100. Painted areas use the same reference. |
 
-A ratio reference uses `{ "field": "fieldId", "source": "total" }` for the weighted sum across the roster, `"hourly"` for the configured hourly ceiling, or `"summary"` for the displayed numeric summary or an earlier derived value. Weighted index inputs must be summaries or ratios that can be calculated before the index baseline exists. Derived metrics are blank when an input is unavailable, when the denominator is invalid, or when an index input lacks a positive reference. Walkable tile counts use the map's ground and blocking item metadata across the zone or the painted tiles on every selected floor. A zone defined by explicit positions uses those positions as its footprint. Tiles with unknown item IDs are excluded.
+A ratio reference uses `{ "field": "fieldId", "source": "total" }` for the weighted sum across the roster, `"hourly"` for the estimated maximum per hour, or `"summary"` for the displayed numeric summary or an earlier derived value. Weighted index inputs must be summaries or ratios that can be calculated before the index baseline exists. Derived metrics are blank when an input is unavailable, when the denominator is invalid, or when an index input lacks a positive reference. Walkable tile counts use the map's ground and blocking item metadata across the zone or the painted tiles on every selected floor. A zone defined by explicit positions uses those positions as its footprint. Tiles with unknown item IDs are excluded.
 
 ```json
 {
-  "id": "creditDensity",
+  "id": "suppliesPerArea",
   "type": "number",
-  "label": "Credits / 100 walkable tiles",
+  "label": "Supplies per 100 walkable tiles",
   "sortable": true,
   "derived": {
     "op": "ratio",
-    "numerator": { "field": "credit", "source": "total" },
+    "numerator": { "field": "supplies", "source": "total" },
     "denominator": { "geometry": "walkableTiles" },
     "scale": 100
   }
@@ -62,13 +63,17 @@ A ratio reference uses `{ "field": "fieldId", "source": "total" }` for the weigh
 
 ## Bygone scores
 
-Bygone's startup export configures **XP potential** and **Gold potential**. Use the sort menu to compare existing zones, or paint an area and read its scores against the same map reference. Each score puts equal weight on reward per monster HP and hourly reward per 100 walkable tiles. A hunt at the map median on both inputs scores 100. Expand **Details** for the ratios, densities, average HP and configured incoming DPS. Gold uses known loot sell values before supply costs. DPS comes from configured attacks, and the hourly inputs assume immediate clears after respawn.
+Sort by **XP score** or **Loot score** to compare spawns. Both scores combine reward for each point of monster health with reward per hour for the area size. A spawn in the middle of the map's results on both measures scores 100. Painted areas use the same comparison.
+
+Open **Details** for average monster health, estimated attack damage per second, and the numbers behind the scores. Gold comes from known loot sell prices, before supply costs. The hourly numbers assume you clear each spawn as soon as it respawns.
 
 ## Hunt categories
 
 A condition references a declared field ID whose value has a hunt summary. Use an operation such as `gte` with a literal `value`. For example, `{"field":"crew","op":"gte","value":3}` matches hunts whose configured average crew is at least 3. Available comparison operators are `lt`, `lte`, `gt`, `gte`, `eq` and `neq`. Use `exists` or `missing` to test whether a summary value is available. Numeric conditions can instead use `compareTo: "median"` to compare with the map. Specify a numeric `peerField`, a positive `peerBandSize` and an optional `peerBandStart` to compare within its band. DME uses the map-wide median when it has no median for that band.
 
 These definitions apply to both mapped zones and painted areas. A missing value does not become a zero for aggregation, ranking, or comparisons.
+
+Use the label to name the outcome and the optional plain-text `description` to explain the comparison. For example, “Lots of supplies” can have the description “Drops more supplies than a typical spawn on this map.”
 
 ## Sharing
 

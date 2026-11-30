@@ -46,10 +46,10 @@ DmeDialog {
 
     // The lazy loader has no geometry. Use the editor overlay as the popup's visual parent.
     parent: Overlay.overlay
-    title: compactPainting ? "Paint hunt area" : mapPeek ? "Hunt location" : "Spawn Planner"
-    width: Math.min(compactMode ? 380 : 900, parent ? Math.max(0, parent.width - 24) : 900)
+    title: compactPainting ? "Paint an area" : mapPeek ? "Spawn location" : "Spawn Planner"
+    width: Math.min(compactMode ? 380 : 1240, parent ? Math.max(0, parent.width - 24) : 1240)
     height: compactMode ? compactControls.implicitHeight + topPadding + bottomPadding + header.implicitHeight
-                        : Math.min(600, parent ? Math.max(0, parent.height - 24) : 600)
+                        : Math.min(840, parent ? Math.max(0, parent.height - 24) : 840)
     padding: tibiaTheme ? 8 : 12
     modal: false
     dim: false
@@ -77,6 +77,93 @@ DmeDialog {
         color: Colors.c("surface")
         border.color: Colors.c("border")
         radius: Colors.isTibia() ? 0 : 5
+    }
+    component MetricGrid: GridLayout {
+        id: metrics
+        required property var rows
+        property int valueSize: 14
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        columns: Math.max(1, Math.min(4, Math.floor(width / 175)))
+        uniformCellWidths: true
+        columnSpacing: 14
+        rowSpacing: 10
+        Repeater {
+            model: metrics.rows
+            delegate: ColumnLayout {
+                id: metric
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 2
+                ToolTip.visible: !!modelData.description && metricHover.hovered
+                ToolTip.text: modelData.description || ""
+                ToolTip.delay: 600
+                HoverHandler { id: metricHover }
+                Caption {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    wrapMode: Text.Wrap
+                    text: metric.modelData.label
+                }
+                Heading {
+                    objectName: "spawnMetricValue"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    wrapMode: Text.Wrap
+                    text: metric.modelData.value
+                    font.pixelSize: metrics.valueSize
+                }
+            }
+        }
+    }
+    component CatalogueTableLine: GridLayout {
+        id: tableLine
+        required property var tableColumns
+        property var values: null
+        property bool stacked: false
+        property int depth: 0
+        readonly property bool headerRow: values === null
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        columns: stacked ? (width >= 230 ? 2 : 1) : Math.max(1, tableColumns.length)
+        uniformCellWidths: stacked
+        columnSpacing: 10
+        rowSpacing: 5
+        Repeater {
+            model: tableLine.tableColumns
+            delegate: ColumnLayout {
+                id: cell
+                required property var modelData
+                required property int index
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredWidth: index === 0 && !tableLine.stacked ? 2 : 1
+                Layout.columnSpan: index === 0 && tableLine.stacked ? tableLine.columns : 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 1
+                Caption {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    visible: tableLine.stacked && cell.index > 0
+                    wrapMode: Text.Wrap
+                    text: cell.modelData.label
+                }
+                Caption {
+                    objectName: "spawnTableCell"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    wrapMode: Text.Wrap
+                    font.bold: tableLine.headerRow || cell.index === 0
+                    color: tableLine.headerRow ? Colors.c("muted") : Colors.c("heading")
+                    leftPadding: cell.index === 0 ? Math.min(tableLine.depth, 4) * 9 : 0
+                    text: tableLine.headerRow ? cell.modelData.label
+                                             : dialog.fieldFormat(tableLine.values[cell.modelData.id], null)
+                }
+            }
+        }
     }
     component PlannerRow: ItemDelegate {
         id: control
@@ -128,8 +215,8 @@ DmeDialog {
         return prominentFirst(fields.filter(field => (field.summary || field.derived)
             && !field.details && fieldValue(report, field) !== undefined));
     }
-    function summaryValue(field) {
-        return fieldDisplay(report, field);
+    function metricRow(row, field, label) {
+        return {label: label || field.label, value: fieldDisplay(row, field), description: field.description};
     }
     function fieldDisplay(row, field) {
         let value = fieldValue(row, field);
@@ -181,7 +268,7 @@ DmeDialog {
         const field = zoneSort > 0 ? sortableFields[zoneSort - 1] : null;
         const summary = field && fieldValue(row, field) !== undefined
             ? fieldLabel(field) + ": " + fieldFormat(fieldValue(row, field), field) : "";
-        return [summary, row.identity || ""].filter(Boolean).join("  \u00b7  ");
+        return [summary, row.identity || ""].filter(Boolean).join("\n");
     }
     function selectZone(row) {
         page = "zones";
@@ -219,26 +306,30 @@ DmeDialog {
             mapView.setBlackTekZonePreview(report.sourceFile, report.name);
         mapPeek = true;
     }
-    function reportDetails() {
-        const lines = [];
+    function reportMetrics() {
+        const rows = [];
         if (report.walkableTileCount !== undefined && fields.some(field => field.derived))
-            lines.push("Walkable tiles: " + number(report.walkableTileCount));
+            rows.push({label: "Walkable tiles", value: number(report.walkableTileCount)});
         const hourly = report.hourly || {};
         for (const field of fields) {
             if (field.details && (field.summary || field.derived) && fieldValue(report, field) !== undefined)
-                lines.push(field.label + ": " + fieldDisplay(report, field));
+                rows.push(metricRow(report, field));
             if (Object.prototype.hasOwnProperty.call(hourly, field.id)) {
                 const label = field.hourlyLabel || field.label + " per hour";
-                lines.push(label + ": " + fieldFormat(hourly[field.id], field));
+                rows.push({label: label, value: fieldFormat(hourly[field.id], field)});
             }
         }
-        if ((report.floors || []).length)
-            lines.push(report.floors.map(floor => "Floor " + floor.z + " (" + floor.count + ")").join("  \u00b7  "));
-        if ((report.contributingZones || []).length)
-            lines.push("Zones: " + report.contributingZones.join(", "));
-        if (report.uncertain && report.uncertainty)
-            lines.push(report.uncertainty);
-        return lines.concat(report.metricNotes || [], report.diagnostics || [], planner.mapDiagnostics || []).join("\n");
+        return rows;
+    }
+    function reportNotes() {
+        const notes = Array.from(report.metricNotes || []).concat(
+            Array.from(report.diagnostics || []), Array.from(planner.mapDiagnostics || []));
+        return Array.from(new Set(notes));
+    }
+    function creatureMetrics(creature, details) {
+        return fields.filter(field => field.type !== "table" && !!field.details === details
+            && fieldValue(creature, field) !== undefined)
+            .map(field => metricRow(creature, field, field.detailLabel || field.label));
     }
     function rowDetail(row, field) {
         const value = fieldValue(row, field);
@@ -315,28 +406,23 @@ DmeDialog {
             anchors.fill: parent
             visible: !dialog.compactMode
             spacing: 10
-            RowLayout {
+            Flow {
                 Layout.fillWidth: true
+                spacing: 6
                 DmeButton {
-                    text: "Hunts"
+                    text: "Spawns"
                     checked: dialog.page === "zones"
                     onClicked: dialog.page = "zones"
                 }
                 DmeButton {
-                    text: "Coverage"
+                    text: "Spawn gaps"
                     visible: dialog.hasCoverage
                     checked: dialog.page === "coverage"
                     onClicked: dialog.page = "coverage"
                 }
-                Caption {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignRight
-                    elide: Text.ElideRight
-                    text: dialog.planner.catalogueLoading ? "Loading..." : dialog.hasCatalogue ? dialog.number(dialog.planner.catalogueSize) + " entries" : ""
-                }
                 DmeButton {
                     visible: dialog.hasCatalogue
-                    text: "Catalogue"
+                    text: "Server data"
                     checked: dialog.showCatalogue
                     onClicked: dialog.showCatalogue = !dialog.showCatalogue
                 }
@@ -349,7 +435,7 @@ DmeDialog {
                 DmeButton {
                     visible: !dialog.hasCatalogue
                     variant: "primary"
-                    text: "Load export..."
+                    text: "Open data file..."
                     enabled: !dialog.planner.catalogueLoading
                     onClicked: cataloguePicker.open()
                 }
@@ -357,17 +443,28 @@ DmeDialog {
                     text: "Close"
                     onClicked: dialog.close()
                 }
+                Caption {
+                    visible: !!text
+                    topPadding: 5
+                    text: dialog.planner.catalogueLoading ? "Loading server data..."
+                          : !dialog.hasCatalogue ? ""
+                          : dialog.number(dialog.planner.catalogueSize)
+                            + (dialog.planner.catalogueSize === 1 ? " creature loaded" : " creatures loaded")
+                }
             }
-            RowLayout {
+            Caption {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                visible: dialog.showCatalogue && !!text
+                wrapMode: Text.Wrap
+                text: dialog.planner.cataloguePath
+            }
+            Flow {
                 visible: dialog.showCatalogue
                 Layout.fillWidth: true
-                Caption {
-                    Layout.fillWidth: true
-                    elide: Text.ElideMiddle
-                    text: dialog.planner.cataloguePath
-                }
+                spacing: 6
                 DmeButton {
-                    text: "Change file..."
+                    text: "Choose another file..."
                     onClicked: cataloguePicker.open()
                 }
                 DmeButton {
@@ -376,28 +473,42 @@ DmeDialog {
                     onClicked: serverFolderPicker.open()
                 }
                 DmeButton {
-                    text: "Reload"
+                    text: "Reload data"
                     enabled: !dialog.planner.catalogueLoading
                     onClicked: dialog.planner.reloadCatalogue()
                 }
             }
-            Caption {
+            ScrollView {
+                id: catalogueStatus
                 Layout.fillWidth: true
-                visible: !!text
-                wrapMode: Text.WordWrap
-                maximumLineCount: 3
-                elide: Text.ElideRight
-                text: dialog.planner.errorString || (!dialog.hasCatalogue && !dialog.planner.catalogueLoading ? "Choose a server folder or load its JSON export." : "")
+                Layout.preferredHeight: Math.min(90, catalogueMessage.implicitHeight)
+                visible: !!catalogueMessage.text
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                clip: true
+                Caption {
+                    id: catalogueMessage
+                    width: catalogueStatus.availableWidth
+                    wrapMode: Text.Wrap
+                    text: dialog.planner.errorString || (!dialog.hasCatalogue && !dialog.planner.catalogueLoading
+                        ? "Load server data to see creature stats and loot." : "")
+                }
             }
 
-            RowLayout {
+            GridLayout {
+                id: huntsLayout
                 visible: dialog.page === "zones"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 12
+                columns: width >= 650 ? 2 : 1
+                columnSpacing: 14
+                rowSpacing: 9
                 Panel {
-                    Layout.preferredWidth: Math.min(230, dialog.availableWidth * 0.34)
-                    Layout.fillHeight: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: Math.min(300, dialog.availableWidth * 0.30)
+                    Layout.fillWidth: huntsLayout.columns === 1
+                    Layout.fillHeight: huntsLayout.columns > 1
+                    Layout.preferredHeight: huntsLayout.columns === 1 ? Math.min(230, dialog.height * 0.43) : -1
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 9
@@ -426,6 +537,10 @@ DmeDialog {
                             model: ["Name"].concat(dialog.sortableFields.map(field => field.label))
                             currentIndex: dialog.zoneSort
                             onActivated: index => dialog.zoneSort = index
+                            ToolTip.visible: sortHover.hovered && !open
+                            ToolTip.delay: 600
+                            ToolTip.text: currentText
+                            HoverHandler { id: sortHover }
                         }
                         ListView {
                             id: zoneList
@@ -448,14 +563,16 @@ DmeDialog {
                                     spacing: 3
                                     Heading {
                                         Layout.fillWidth: true
-                                        elide: Text.ElideRight
+                                        Layout.minimumWidth: 0
+                                        wrapMode: Text.Wrap
                                         text: zoneRow.modelData.name
                                         font.pixelSize: 13
                                     }
                                     Caption {
                                         Layout.fillWidth: true
-                                        elide: Text.ElideRight
-                                    visible: !!text
+                                        Layout.minimumWidth: 0
+                                        wrapMode: Text.Wrap
+                                        visible: !!text
                                         text: dialog.zoneSubtitle(zoneRow.modelData)
                                     }
                                 }
@@ -486,7 +603,7 @@ DmeDialog {
                             Layout.fillWidth: true
                             variant: "primary"
                             enabled: Backend.otbmReader.loaded
-                            text: dialog.hasPaint ? "Continue painting" : "Paint a hunt area"
+                            text: dialog.hasPaint ? "Keep painting" : "Paint an area"
                             onClicked: dialog.startPainting()
                         }
                     }
@@ -495,9 +612,13 @@ DmeDialog {
                     id: reportScroll
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    Layout.minimumWidth: 0
+                    Layout.minimumHeight: 0
+                    objectName: "spawnReportScroll"
                     clip: true
                     contentWidth: availableWidth
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    rightPadding: 10
                     ColumnLayout {
                         width: reportScroll.availableWidth
                         spacing: 10
@@ -506,7 +627,7 @@ DmeDialog {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                             font.pixelSize: 19
-                            text: dialog.report.name || (dialog.areaSelected ? "Painted area" : "Inspect a hunt")
+                            text: dialog.report.name || (dialog.areaSelected ? "Painted area" : "Choose a spawn")
                         }
                         Flow {
                             Layout.fillWidth: true
@@ -514,7 +635,7 @@ DmeDialog {
                             visible: dialog.hasReport || dialog.areaSelected || dialog.mapIncomplete
                             DmeButton {
                                 visible: !dialog.areaSelected && dialog.report.x !== undefined
-                                text: "Locate"
+                                text: "Show on map"
                                 onClicked: dialog.showOnMap()
                             }
                             DmeButton {
@@ -550,7 +671,8 @@ DmeDialog {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
                             visible: !dialog.hasReport || (dialog.areaSelected && !dialog.hasPaint)
-                            text: dialog.areaSelected ? "Paint the tiles you want to include across any floors." : "Choose a spawn zone or paint an area on the map."
+                            text: dialog.areaSelected ? "Paint the tiles you want to check. You can paint on more than one floor."
+                                  : "Pick a spawn zone from the list or paint your own area."
                         }
                         Caption {
                             Layout.fillWidth: true
@@ -558,16 +680,11 @@ DmeDialog {
                             visible: dialog.mapIncomplete
                             text: "Some zones could not be read."
                         }
-                        Caption {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            visible: dialog.showDetails && !dialog.hasReport
-                            text: visible ? dialog.reportDetails() : ""
-                        }
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 9
-                            visible: dialog.hasReport && (!dialog.areaSelected || dialog.hasPaint)
+                            visible: dialog.showDetails || (dialog.hasReport && (!dialog.areaSelected || dialog.hasPaint))
                             Panel {
                                 Layout.fillWidth: true
                                 implicitHeight: stats.implicitHeight + 16
@@ -585,61 +702,86 @@ DmeDialog {
                                         visible: !!text
                                     }
                                     Caption {
+                                        objectName: "spawnCategoryDescription"
                                         Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        visible: !!dialog.report.summaryNotice || !!dialog.report.uncertain
-                                        text: dialog.report.summaryNotice || dialog.report.uncertainty || "Some entries are uncertain"
+                                        wrapMode: Text.Wrap
+                                        text: dialog.report.identityDescription || ""
+                                        visible: !!text
                                     }
-                                    GridLayout {
+                                    Caption {
                                         Layout.fillWidth: true
-                                        columns: reportScroll.availableWidth >= 360 ? 3 : 2
-                                        columnSpacing: 10
-                                        rowSpacing: 8
-                                        uniformCellWidths: true
-                                        Repeater {
-                                            model: dialog.summaryFields()
-                                            delegate: ColumnLayout {
-                                                id: metric
-                                                required property var modelData
-                                                Layout.fillWidth: true
-                                                Layout.minimumWidth: 0
-                                                Layout.preferredWidth: 1
-                                                Layout.maximumWidth: Infinity
-                                                spacing: 1
-                                                ToolTip.visible: !!metric.modelData.description && metricHover.hovered
-                                                ToolTip.text: metric.modelData.description || ""
-                                                ToolTip.delay: 600
-                                                HoverHandler { id: metricHover }
-                                                Heading {
-                                                    Layout.fillWidth: true
-                                                    elide: Text.ElideRight
-                                                    text: dialog.summaryValue(metric.modelData)
-                                                    font.pixelSize: 18
-                                                }
-                                                Caption {
-                                                    Layout.fillWidth: true
-                                                    wrapMode: Text.WordWrap
-                                                    text: metric.modelData.label
-                                                }
-                                            }
+                                        wrapMode: Text.Wrap
+                                        visible: !!dialog.report.summaryNotice || !!dialog.report.uncertain
+                                        text: dialog.report.summaryNotice || dialog.report.uncertainty || "Some spawn details are missing."
+                                    }
+                                    MetricGrid {
+                                        valueSize: 18
+                                        rows: dialog.summaryFields().map(field => dialog.metricRow(dialog.report, field))
+                                    }
+                                }
+                            }
+                            Panel {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                implicitHeight: detailLayout.implicitHeight + 20
+                                visible: dialog.showDetails
+                                ColumnLayout {
+                                    id: detailLayout
+                                    anchors.fill: parent
+                                    anchors.margins: 10
+                                    spacing: 10
+                                    MetricGrid {
+                                        rows: dialog.showDetails ? dialog.reportMetrics() : []
+                                        visible: rows.length > 0
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        spacing: 3
+                                        visible: (dialog.report.floors || []).length > 0
+                                        Heading { text: "Spawns by floor" }
+                                        Caption {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            wrapMode: Text.Wrap
+                                            text: (dialog.report.floors || []).map(floor => "Floor " + floor.z + "  ·  " + floor.count).join("\n")
+                                        }
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        spacing: 3
+                                        visible: (dialog.report.contributingZones || []).length > 0
+                                        Heading { text: "Zones in this area" }
+                                        Caption {
+                                            objectName: "spawnContributingZones"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            wrapMode: Text.Wrap
+                                            text: (dialog.report.contributingZones || []).join("\n")
+                                        }
+                                    }
+                                    Repeater {
+                                        model: dialog.showDetails ? dialog.reportNotes() : []
+                                        delegate: Caption {
+                                            required property string modelData
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            wrapMode: Text.Wrap
+                                            text: modelData
                                         }
                                     }
                                 }
                             }
-                            Caption {
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
-                                visible: dialog.showDetails
-                                text: visible ? dialog.reportDetails() : ""
-                            }
                             Heading {
-                                    text: "Entries (" + dialog.monsters.length + ")"
+                                visible: dialog.hasReport
+                                text: "Creatures (" + dialog.monsters.length + ")"
                             }
                             Caption {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
-                                visible: !dialog.monsters.length
-                                text: "No entries in this selection."
+                                visible: dialog.hasReport && !dialog.monsters.length
+                                text: "No spawns found here."
                             }
                             Repeater {
                                 model: dialog.monsters
@@ -662,33 +804,39 @@ DmeDialog {
                                             enabled: dialog.entryHasDetails(monster.modelData)
                                             highlighted: monster.expanded
                                             onClicked: dialog.expandedMonster = monster.expanded ? "" : monster.modelData.name
-                                            contentItem: RowLayout {
-                                                ColumnLayout {
+                                            contentItem: ColumnLayout {
+                                                spacing: 6
+                                                RowLayout {
                                                     Layout.fillWidth: true
-                                                    spacing: 3
+                                                    Layout.minimumWidth: 0
                                                     Heading {
+                                                        objectName: "spawnMonsterName"
                                                         Layout.fillWidth: true
-                                                        elide: Text.ElideRight
+                                                        Layout.minimumWidth: 0
+                                                        wrapMode: Text.Wrap
                                                         text: monster.modelData.name
-                                                        font.pixelSize: 13
+                                                        font.pixelSize: 14
                                                     }
                                                     Caption {
-                                                        Layout.fillWidth: true
-                                                        wrapMode: Text.WordWrap
-                                                        text: {
-                                                            const parts = [];
-                                                            for (const field of dialog.fields) {
-                                                                if (field.type === "table" || field.details) continue;
-                                                                const value = dialog.fieldDisplay(monster.modelData, field);
-                                                                if (value !== "\u2014") parts.push((field.detailLabel || field.label) + ": " + value);
-                                                            }
-                                                            if (dialog.hasCatalogue && monster.modelData.known === false) parts.unshift("Not found in export");
-                                                            return parts.join("  \u00b7  ");
-                                                        }
+                                                        Layout.alignment: Qt.AlignTop
+                                                        text: monster.modelData.uncertain && !monster.modelData.expectedCount
+                                                              ? "May spawn here"
+                                                              : Number.isInteger(monster.modelData.expectedCount)
+                                                                ? "\u00d7 " + dialog.number(monster.modelData.expectedCount)
+                                                                : "Expected count: " + dialog.number(monster.modelData.expectedCount, 2)
                                                     }
                                                 }
                                                 Caption {
-                                                    text: monster.modelData.uncertain && !monster.modelData.expectedCount ? "Possible" : "\u00d7 " + dialog.number(monster.modelData.expectedCount, Number.isInteger(monster.modelData.expectedCount) ? 0 : 2)
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    visible: dialog.hasCatalogue && monster.modelData.known === false
+                                                    wrapMode: Text.Wrap
+                                                    text: "No stats for this creature in the server data."
+                                                }
+                                                MetricGrid {
+                                                    rows: dialog.creatureMetrics(monster.modelData, false)
+                                                    visible: rows.length > 0
+                                                    valueSize: 12
                                                 }
                                                 Caption {
                                                     visible: dialog.entryHasDetails(monster.modelData)
@@ -702,74 +850,61 @@ DmeDialog {
                                             active: monster.expanded
                                             visible: active
                                             sourceComponent: ColumnLayout {
-                                                spacing: 5
-                                                Repeater {
-                                                    model: dialog.fields.filter(field => field.details && field.type !== "table"
-                                                        && dialog.fieldValue(monster.modelData, field) !== undefined)
-                                                    delegate: Caption {
-                                                        required property var modelData
-                                                        Layout.fillWidth: true
-                                                        Layout.leftMargin: 8
-                                                        wrapMode: Text.WordWrap
-                                                        text: (modelData.detailLabel || modelData.label) + ": "
-                                                            + dialog.fieldDisplay(monster.modelData, modelData)
-                                                    }
+                                                spacing: 9
+                                                MetricGrid {
+                                                    Layout.leftMargin: 8
+                                                    Layout.rightMargin: 8
+                                                    rows: dialog.creatureMetrics(monster.modelData, true)
+                                                    visible: rows.length > 0
                                                 }
                                                 Repeater {
                                                     model: dialog.fields.filter(field => field.type === "table" && dialog.rowDetail(monster.modelData, field).length)
                                                     delegate: ColumnLayout {
                                                         id: tableSection
                                                         required property var modelData
+                                                        readonly property var columns: dialog.tableColumns(modelData)
+                                                        readonly property bool stacked: width < columns.length * 105
                                                         Layout.fillWidth: true
-                                                        spacing: 2
+                                                        Layout.minimumWidth: 0
+                                                        Layout.leftMargin: 8
+                                                        Layout.rightMargin: 8
+                                                        spacing: 5
                                                         Heading {
                                                             Layout.fillWidth: true
-                                                            Layout.leftMargin: 8
+                                                            Layout.minimumWidth: 0
+                                                            wrapMode: Text.Wrap
                                                             text: tableSection.modelData.detailLabel || tableSection.modelData.label
-                                                            font.pixelSize: 12
+                                                            font.pixelSize: 13
                                                         }
-                                                        RowLayout {
-                                                            Layout.fillWidth: true
-                                                            Layout.leftMargin: 8
-                                                            Layout.rightMargin: 8
-                                                            Repeater {
-                                                                model: dialog.tableColumns(tableSection.modelData)
-                                                                delegate: Caption {
-                                                                    required property var modelData
-                                                                    Layout.fillWidth: true
-                                                                    required property int index
-                                                                    Layout.preferredWidth: index === 0 ? 2 : 1
-                                                                    text: modelData.label
-                                                                }
-                                                            }
+                                                        CatalogueTableLine {
+                                                            visible: !tableSection.stacked
+                                                            tableColumns: tableSection.columns
                                                         }
                                                         Repeater {
                                                             model: dialog.tableRows(dialog.rowDetail(monster.modelData, tableSection.modelData))
-                                                            delegate: RowLayout {
+                                                            delegate: ColumnLayout {
                                                                 id: tableRow
                                                                 required property var modelData
                                                                 Layout.fillWidth: true
-                                                                Layout.leftMargin: 8
-                                                                Layout.rightMargin: 8
-                                                                Repeater {
-                                                                    model: dialog.tableColumns(tableSection.modelData)
-                                                                    delegate: Caption {
-                                                                        required property var modelData
-                                                                        Layout.fillWidth: true
-                                                                        required property int index
-                                                                        Layout.preferredWidth: index === 0 ? 2 : 1
-                                                                        leftPadding: index === 0 ? Math.min(tableRow.modelData.depth, 4) * 10 : 0
-                                                                        elide: Text.ElideRight
-                                                                        text: dialog.fieldFormat(tableRow.modelData.row[modelData.id], null)
-                                                                    }
+                                                                Layout.minimumWidth: 0
+                                                                spacing: 5
+                                                                Rectangle {
+                                                                    Layout.fillWidth: true
+                                                                    implicitHeight: 1
+                                                                    color: Colors.c("border")
+                                                                }
+                                                                CatalogueTableLine {
+                                                                    objectName: "spawnTableRow"
+                                                                    tableColumns: tableSection.columns
+                                                                    values: tableRow.modelData.row
+                                                                    depth: tableRow.modelData.depth
+                                                                    stacked: tableSection.stacked
                                                                 }
                                                             }
                                                         }
                                                     }
                                                 }
-                                                Item {
-                                                    implicitHeight: 7
-                                                }
+                                                Item { implicitHeight: 4 }
                                             }
                                         }
                                     }
@@ -783,13 +918,19 @@ DmeDialog {
                 visible: dialog.page === "coverage"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                RowLayout {
+                GridLayout {
                     Layout.fillWidth: true
+                    columns: width >= 540 ? 2 : 1
                     DmeComboBox {
+                        Layout.fillWidth: true
                         model: dialog.coverageFields.map(field => field.coverage.label || field.label)
                             .concat(dialog.unplacedLabel ? [dialog.unplacedLabel] : [])
                         currentIndex: dialog.coverageCategory
                         onActivated: index => dialog.coverageCategory = index
+                        ToolTip.visible: coverageHover.hovered && !open
+                        ToolTip.delay: 600
+                        ToolTip.text: currentText
+                        HoverHandler { id: coverageHover }
                     }
                     DmeTextField {
                         Layout.fillWidth: true
@@ -811,29 +952,37 @@ DmeDialog {
                         required property var modelData
                         width: ListView.view.width - 9
                         implicitHeight: gapLayout.implicitHeight + 12
-                        RowLayout {
+                        ColumnLayout {
                             id: gapLayout
                             anchors.fill: parent
                             anchors.margins: 6
                             spacing: 8
                             Heading {
                                 Layout.fillWidth: true
-                                elide: Text.ElideRight
+                                Layout.minimumWidth: 0
+                                wrapMode: Text.Wrap
                                 text: gap.modelData.name
                             }
+                            MetricGrid {
+                                visible: gap.modelData.kind === "unusedEntry" && rows.length > 0
+                                rows: gap.modelData.kind === "unusedEntry" ? dialog.creatureMetrics(gap.modelData, false) : []
+                                valueSize: 12
+                            }
                             Caption {
-                                Layout.maximumWidth: gap.width * 0.54
-                                elide: Text.ElideRight
-                                text: gap.modelData.kind === "unusedEntry"
-                                      ? dialog.fields.filter(field => !field.details && field.type !== "table")
-                                        .map(field => field.label + ": " + dialog.fieldDisplay(gap.modelData, field)).filter(value => !value.endsWith("\u2014")).join("  \u00b7  ")
-                                      : gap.modelData.zoneCount + " zones  \u00b7  " + gap.modelData.availableMonsterCount + " entries"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                visible: gap.modelData.kind !== "unusedEntry"
+                                wrapMode: Text.Wrap
+                                text: dialog.number(gap.modelData.zoneCount)
+                                      + (gap.modelData.zoneCount === 1 ? " zone uses this group\n" : " zones use this group\n")
+                                      + dialog.number(gap.modelData.availableMonsterCount)
+                                      + (gap.modelData.availableMonsterCount === 1 ? " creature matches" : " creatures match")
                             }
                         }
                     }
                     Caption {
                         anchors.centerIn: parent
-                        text: dialog.coverageQuery ? "No matching results" : "No results in this category"
+                        text: dialog.coverageQuery ? "No matches for this search" : "Nothing to show for this group"
                         visible: dialog.hasCatalogue && coverageList.count === 0
                     }
                 }
@@ -857,7 +1006,7 @@ DmeDialog {
                 }
                 DmeButton {
                     objectName: "finishPaintedHunt"
-                    text: "Review area"
+                    text: "See area report"
                     variant: "primary"
                     onClicked: dialog.finishPainting()
                 }
@@ -892,7 +1041,7 @@ DmeDialog {
                 Layout.fillWidth: true
                 visible: dialog.compactPainting
                 wrapMode: Text.WordWrap
-                text: dialog.mapView.spawnAnalysisEraseMode ? "Drag to erase" : "Drag to paint  \u00b7  Right-drag to erase"
+                text: dialog.mapView.spawnAnalysisEraseMode ? "Drag to erase." : "Drag to paint. Drag with the right mouse button to erase."
             }
             RowLayout {
                 visible: dialog.mapPeek
@@ -900,7 +1049,7 @@ DmeDialog {
                 Heading {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
-                    text: dialog.report.name || "Hunt location"
+                    text: dialog.report.name || "Spawn location"
                 }
                 DmeButton {
                     text: "Back to report"

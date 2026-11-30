@@ -62,7 +62,7 @@ Item {
             Backend.spawnPlanner.fields = [
                 {id: "power", label: "Power", type: "number", summary: true, sortable: true, coverage: {label: "Power bands", bandSize: 25}},
                 {id: "approach", label: "Approach", type: "category", summary: true, sortable: true, coverage: {label: "Approach"}},
-                {id: "reward", label: "Reward", type: "number", summary: true, sortable: true, unit: "credits", decimals: 1, hourly: true, hourlyLabel: "Reward / hour"},
+                {id: "reward", label: "Reward", type: "number", summary: true, sortable: true, unit: "gold", decimals: 1, hourly: true, hourlyLabel: "Gold per hour"},
                 {id: "drops", label: "Drops", type: "table", details: true, detailLabel: "Available drops", columns: [
                     {id: "name", label: "Entry"}, {id: "count", label: "Amount"}, {id: "chance", label: "Rate"}, {id: "value", label: "Value"}
                 ]}
@@ -70,7 +70,7 @@ Item {
             Backend.spawnPlanner.hasCatalogue = true
             Backend.spawnPlanner.coverageLabel = "Unplaced entries"
             Backend.spawnPlanner.zones = [
-                {key: "blacktek:cave", name: "Cave", sourceFile: "cave.toml", identity: "High pressure", fields: {power: 14, approach: "Close"}},
+                {key: "blacktek:cave", name: "Cave", sourceFile: "cave.toml", identity: "Stronger creatures, less gold", fields: {power: 14, approach: "Close"}},
                 {key: "legacy:rat", name: "Rat field", identity: "Lower reward", fields: {power: 4, approach: "Close"}}
             ]
             Backend.spawnPlanner.gaps = [
@@ -80,7 +80,9 @@ Item {
             ]
             Backend.spawnPlanner.scope = {
                 name: "Cave", sourceFile: "cave.toml", x: 100, y: 100, z: 7,
-                identity: "High reward, low power", fields: {power: 14, approach: "Close", reward: 2},
+                identity: "Stronger creatures, less gold",
+                identityDescription: "These creatures are stronger than usual and drop less gold per kill.",
+                fields: {power: 14, approach: "Close", reward: 2},
                 hourly: {reward: 480}, mixes: {approach: [{value: "Close", count: 4}]},
                 floors: [{z: 7, count: 4}],
                 monsters: [{name: "Cave entity", known: true, expectedCount: 4, values: {power: 14, approach: "Close", reward: 2,
@@ -188,12 +190,12 @@ Item {
             Backend.spawnPlanner.fields = [
                 {id: "input", label: "Static input", type: "number", details: true,
                  derived: {op: "ratio"}},
-                {id: "credit", label: "Credits", type: "number", summary: "average", sortable: true},
+                {id: "supplies", label: "Supplies dropped", type: "number", summary: "average", sortable: true},
                 {id: "score", label: "Survey potential", type: "number", sortable: true,
                  prominent: true, description: "100 is the reference", derived: {op: "weightedMedianIndex"}}
             ]
             Backend.spawnPlanner.scope = {
-                name: "Cave", fields: {input: 35, credit: 5, score: 120}, walkableTileCount: 8,
+                name: "Cave", fields: {input: 35, supplies: 5, score: 120}, walkableTileCount: 8,
                 monsters: [{name: "Lookout", expectedCount: 2, known: true}]
             }
             Backend.spawnPlanner.zones = [
@@ -201,9 +203,9 @@ Item {
                 {key: "b", name: "B", fields: {score: 95}},
                 {key: "c", name: "C", fields: {score: 120}}
             ]
-            compare(dialog.summaryFields().map(field => field.id), ["score", "credit"])
-            verify(dialog.reportDetails().includes("Static input"))
-            verify(dialog.reportDetails().includes("Walkable tiles: 8"))
+            compare(dialog.summaryFields().map(field => field.id), ["score", "supplies"])
+            verify(dialog.reportMetrics().some(row => row.label === "Static input" && row.value === "35"))
+            verify(dialog.reportMetrics().some(row => row.label === "Walkable tiles" && row.value === "8"))
             dialog.zoneSort = 1
             compare(dialog.filteredZones.map(row => row.key), ["c", "b", "a"])
         }
@@ -225,6 +227,16 @@ Item {
             dialog.updateZoneFilter()
             compare(dialog.filteredZones.length, 1)
             compare(dialog.filteredZones[0].key, "blacktek:cave")
+        }
+
+        function test_categoryExplainsComparisonWhenAvailable() {
+            dialog.openPlanner()
+            tryVerify(() => dialog.opened)
+            const description = findChild(dialog.contentItem, "spawnCategoryDescription")
+            verify(description.visible)
+            compare(description.text, Backend.spawnPlanner.scope.identityDescription)
+            Backend.spawnPlanner.scope = Object.assign({}, Backend.spawnPlanner.scope, {identityDescription: ""})
+            verify(!description.visible)
         }
 
         function test_paintedAreaControlsStayTransient() {
@@ -299,6 +311,55 @@ Item {
             tryVerify(() => row.mapToItem(dialog.contentItem, row.width, 0).x <= dialog.contentItem.width + 1)
             dialog.page = "coverage"
             compare(dialog.visibleGaps.length, 1)
+        }
+
+        function test_longReportAndLootStayReadable() {
+            const longName = "Creature with a very long name repeated for layout testing ".repeat(6).trim()
+            const longItem = "An unusually long loot item name that must wrap within the item column ".repeat(6).trim()
+            const longZone = "ContributingZoneWithoutAnySpaces".repeat(14)
+            const columns = [
+                {id: "name", label: "Item from the creature’s nested drop table"},
+                {id: "count", label: "Quantity range"}, {id: "chance", label: "Overall drop chance"},
+                {id: "price", label: "Known sell value"}, {id: "source", label: "Price source"}
+            ]
+            Backend.spawnPlanner.fields = [
+                {id: "reward", label: "Expected reward per kill with known sell value", type: "number", summary: "average"},
+                {id: "loot", label: "Loot table", type: "table", columns: columns}
+            ]
+            Backend.spawnPlanner.scope = {
+                name: "Long hunt report",
+                fields: {reward: 120000000},
+                floors: [{z: 7, count: 11}, {z: 8, count: 2}],
+                contributingZones: [longZone, "A second zone"],
+                monsters: [{name: longName, expectedCount: 13, known: true, values: {
+                    reward: 120000000,
+                    loot: [{name: longItem, count: "1 to 4", chance: "1.25%", price: "125 gold", source: "Known shop"}]
+                }}]
+            }
+            dialog.openPlanner()
+            tryVerify(() => dialog.opened)
+            verify(dialog.width > 900 && dialog.height > 600)
+            dialog.showDetails = true
+            dialog.expandedMonster = longName
+
+            const scroll = findChild(dialog.contentItem, "spawnReportScroll")
+            const name = findChild(dialog.contentItem, "spawnMonsterName")
+            const zones = findChild(dialog.contentItem, "spawnContributingZones")
+            const lootRow = findChild(dialog.contentItem, "spawnTableRow")
+            verify(lootRow !== null)
+            const item = findChild(lootRow, "spawnTableCell")
+            tryVerify(() => !lootRow.stacked && item.lineCount > 1)
+            compare(item.text, longItem)
+            verify(!item.truncated && !name.truncated && !zones.truncated)
+            verify(zones.text.endsWith("\nA second zone"))
+
+            dialog.width = 530
+            dialog.height = 480
+            tryVerify(() => lootRow.stacked && name.lineCount > 1 && zones.lineCount > 2)
+            verify(!item.truncated && !name.truncated && !zones.truncated)
+            verify(lootRow.width <= scroll.availableWidth)
+            verify(scroll.contentHeight > scroll.availableHeight)
+            verify(item.mapToItem(lootRow, item.width, 0).x <= lootRow.width + 1)
         }
 
         function test_escapeReturnsFromPainting() {

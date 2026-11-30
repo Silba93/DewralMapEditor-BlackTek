@@ -131,7 +131,7 @@ monsters = [{ name = "Ghost", interval = 60 }]
 
     bool relativeReported = false;
     for (const QString &diagnostic : all.diagnostics)
-        relativeReported = relativeReported || diagnostic.contains(QStringLiteral("player-relative"));
+        relativeReported = relativeReported || diagnostic.contains(QStringLiteral("depends on the player's location"));
     expect(relativeReported, "Explain why player-relative placements cannot be mapped to a footprint");
     for (const auto &roster : selected.rosters)
         expect(roster.name != QStringLiteral("PlayerRelative"),

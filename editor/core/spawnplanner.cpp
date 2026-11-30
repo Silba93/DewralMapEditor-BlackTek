@@ -177,7 +177,7 @@ void SpawnPlanner::clearCatalogue()
 void SpawnPlanner::loadCatalogue(const QUrl &file)
 {
     if (!file.isLocalFile()) {
-        m_error = tr("Choose a local monster catalogue JSON file.");
+        m_error = tr("Choose a server data file from this computer.");
         emit catalogueChanged();
         return;
     }
@@ -195,7 +195,7 @@ void SpawnPlanner::loadCatalogueFolder(const QUrl &folder)
             return;
         }
     }
-    m_error = tr("No spawn catalogue found. Run the server export or select its JSON file.");
+    m_error = tr("No spawn data file was found in that folder. Generate it on the server or open the file directly.");
     emit catalogueChanged();
 }
 
@@ -234,7 +234,7 @@ void SpawnPlanner::requestCatalogue(const QString &path, bool remember)
     watcher->setFuture(QtConcurrent::run([path] {
         LoadResult result;
         if (!result.report.loadFile(path, &result.error) && result.error.isEmpty())
-            result.error = tr("Could not read the monster catalogue.");
+            result.error = tr("Could not read the server data file.");
         return result;
     }));
 }
