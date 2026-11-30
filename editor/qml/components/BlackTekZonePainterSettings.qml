@@ -34,9 +34,12 @@ Rectangle {
         return keys
     }
 
-    radius: 5
-    color: Colors.c("surface")
-    border.color: Colors.c("accent")
+    radius: Colors.isTibia() ? 0 : 5
+    color: {
+        const background = Colors.c("popup")
+        return Qt.rgba(background.r, background.g, background.b, 1)
+    }
+    border.color: Colors.c("border")
     implicitHeight: controls.implicitHeight + 20
     Component.onCompleted: reload()
     Keys.onEscapePressed: event => {
@@ -96,13 +99,13 @@ Rectangle {
             id: controls
             width: scroll.availableWidth
             Label {
-                text: "Zone settings"
-                font.bold: true
-            }
-            Label {
                 Layout.fillWidth: true
                 text: panel.zoneName
                 elide: Text.ElideRight
+                textFormat: Text.PlainText
+                color: Colors.c("heading")
+                font.family: Colors.family()
+                font.bold: true
             }
             RowLayout {
                 ComboBox {

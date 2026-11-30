@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Layouts
 import Tibia 1.0
 import "../style"
 import "../themes/fluent/Colors.js" as Colors
@@ -446,26 +447,33 @@ Item {
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 12
-        width: paintStatus.implicitWidth + stopPaint.implicitWidth + 34
-        height: 42
-        radius: 5
-        color: Colors.c("surface")
-        border.color: Colors.c("accent")
-        Row {
+        width: Math.min(Math.max(0, parent.width - 24), paintStatus.implicitWidth + stopPaint.implicitWidth + 24)
+        height: Math.max(paintStatus.implicitHeight, stopPaint.implicitHeight) + 14
+        radius: Colors.isTibia() ? 0 : 5
+        color: {
+            const panel = Colors.c("popup")
+            return Qt.rgba(panel.r, panel.g, panel.b, 1)
+        }
+        border.color: Colors.c("border")
+        RowLayout {
             anchors.fill: parent
-            anchors.margins: 5
+            anchors.margins: 7
             spacing: 8
             Text {
                 id: paintStatus
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
                 text: "Painting " + (overlay.mapCtrl ? overlay.mapCtrl.blackTekZonePaintName : "")
                 color: Colors.c("heading")
+                font.family: Colors.family()
                 font.pixelSize: 12
             }
             DmeButton {
                 id: stopPaint
-                anchors.verticalCenter: parent.verticalCenter
                 text: overlay.mapCtrl?.blackTekZonePaintCanAdvance ? "Stop" : "Finish"
+                variant: "primary"
                 onClicked: {
                     if (overlay.mapCtrl.blackTekZonePaintCanAdvance)
                         overlay.mapCtrl.advanceBlackTekZonePainting()
