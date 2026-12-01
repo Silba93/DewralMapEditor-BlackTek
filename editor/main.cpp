@@ -111,6 +111,11 @@ int main(int argc, char *argv[])
 #ifdef Q_OS_WIN
     if (qEnvironmentVariableIsEmpty("QSG_RHI_BACKEND"))
         qputenv("QSG_RHI_BACKEND", QByteArrayLiteral("opengl"));
+
+    // Qt's native QML method lookup can dereference a null meta-object while
+    // constructing the editor. Keep cached bytecode and bypass native QML code.
+    if (!qEnvironmentVariableIsSet("QML_DISK_CACHE"))
+        qputenv("QML_DISK_CACHE", QByteArrayLiteral("aot-bytecode,qmlc"));
 #endif
     // VSync applies to the swapchain and takes effect at application startup.
     if (!vsyncEnabled) qputenv("QSG_NO_VSYNC", QByteArrayLiteral("1"));
