@@ -155,6 +155,10 @@ add_executable(DewralMapEditor
     editor/core/spawncatalogue.h
     editor/core/spawnplanner.cpp
     editor/core/spawnplanner.h
+    editor/core/spawnplannerstore.cpp
+    editor/core/spawnplannerstore.h
+    editor/core/spawnplanneroverlay.cpp
+    editor/core/spawnplanneroverlay.h
     editor/core/creaturefilter.cpp
     editor/core/creaturefilter.h
     editor/core/updateservice.cpp
@@ -331,7 +335,17 @@ if(BUILD_TESTING)
     target_include_directories(spawn_analysis_rosters_test PRIVATE editor/core libs/otformats)
     target_link_libraries(spawn_analysis_rosters_test PRIVATE OTFormats Qt6::Core)
     add_test(NAME spawn_analysis_rosters COMMAND spawn_analysis_rosters_test)
-    set_tests_properties(spawn_analysis_report spawn_analysis_rosters PROPERTIES
+    add_executable(spawn_planner_overlay_test EXCLUDE_FROM_ALL
+        tests/spawn_planner_overlay_test.cpp editor/core/spawnplanneroverlay.cpp)
+    target_include_directories(spawn_planner_overlay_test PRIVATE editor/core)
+    target_link_libraries(spawn_planner_overlay_test PRIVATE Qt6::Core Qt6::Gui)
+    add_test(NAME spawn_planner_overlay COMMAND spawn_planner_overlay_test)
+    add_executable(spawn_planner_store_test EXCLUDE_FROM_ALL
+        tests/spawn_planner_store_test.cpp editor/core/spawnplannerstore.cpp)
+    target_include_directories(spawn_planner_store_test PRIVATE editor/core)
+    target_link_libraries(spawn_planner_store_test PRIVATE Qt6::Core)
+    add_test(NAME spawn_planner_store COMMAND spawn_planner_store_test)
+    set_tests_properties(spawn_analysis_report spawn_analysis_rosters spawn_planner_overlay spawn_planner_store PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     add_executable(doodad_image_test EXCLUDE_FROM_ALL
         tests/doodad_image_test.cpp editor/core/doodadimage.cpp editor/core/brushstore.cpp)

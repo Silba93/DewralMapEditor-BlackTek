@@ -99,14 +99,6 @@ preview the affected elements and save overrides. See [UI Colorize](docs/ui-colo
 and map layer visibility. Houses use violet overlays and visible exit markers;
 spawns use square coverage outlines. See [zone display](docs/zone-display.md).
 
-**Tools → Spawn Planner** inspects spawn rosters in zones or areas painted
-across floors. A server catalogue defines the fields, rankings and coverage
-views. Bygone Illusion BlackTek writes its own catalogue to
-`data/monster_spawn_catalog.json` at startup, with definitions for the XP and Loot scores.
-Choose **Server folder** or select the JSON through **Open data file**.
-Other servers can supply their own fields and scores. See the [catalogue format](docs/spawn-catalogue.md)
-and [fictional example](docs/examples/spawn-catalogue.json).
-
 Loading measurements and profiling instructions are documented in
 [map loading performance](docs/map-loading-performance.md).
 
@@ -418,6 +410,22 @@ The keyboard controls below are defaults.
 
 While dragging an item, changing floors keeps the item attached to the cursor
 and drops it on the active floor.
+
+## Spawn Planner
+
+1. Open a map with spawn data and choose **Tools → Spawn Planner**. You can also right-click a BlackTek monster or boss zone and choose **Open in Spawn Planner**.
+2. Select a zone from **Map spawns**, or choose **Paint an area**. Change floors to add tiles on other floors, then choose **See area report**.
+3. To add creature stats, loot, or scores, place a `spawn_catalogue.json` next to the map or open it with **Open data file**. Use **Server folder** if the file is in your server folder or its `data` subfolder.
+
+The map supplies the spawn locations and schedules. The optional JSON defines the
+fields to show, such as XP per kill or loot drops, and the values for each
+creature. Match each `spawnKey` to the name in the map's spawn data. See the
+[usage and JSON guide](docs/spawn-catalogue.md) and the
+[example data file](docs/examples/spawn-catalogue.json).
+
+Use **Map overlay** to colour zones by a server field. **Planning groups**
+combines related zones into one report. **Compare** keeps one benchmark pinned
+while you review other zones, groups, or a painted area.
 
 ## AI Map Assistant
 

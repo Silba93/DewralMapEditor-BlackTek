@@ -1,56 +1,70 @@
 # Spawn Planner handoff
 
-## Checkpoint · 30 November 2026
+## Source and tests
 
-The goal is to compare existing hunts in the map editor and spot gaps for future spawns. A hunt can be an existing BlackTek spawn zone or a temporary area painted across multiple floors. Use the live server's monster levels, fighting styles, XP, and loot. Keep estimates distinct from measured hunt performance.
+| Area | Files |
+| --- | --- |
+| Map and server data selection | `editor/core/spawnplanner.*` |
+| Zone and painted-area creature lists | `editor/core/spawnanalysisrosters.*` |
+| Fields, categories, scores, and spawn gaps | `editor/core/spawncatalogue.*` |
+| Groups, comparisons, and per-map persistence | `editor/core/spawnplanner.*` and `editor/core/spawnplannerstore.*` |
+| Overlay colors and filters | `editor/core/spawnplanneroverlay.*` |
+| Planner window | `editor/qml/dialogs/SpawnPlannerDialog.qml` |
+| Right-click shortcut and painting | `editor/map/mapview*`, `editor/map/maprhiview.cpp`, and `editor/qml/components/MapWorkspace.qml` |
+| User instructions and sample data | [Spawn Planner guide](spawn-catalogue.md) and [example JSON](examples/spawn-catalogue.json) |
 
-Work is in two local checkouts under `C:/Users/hypo_/Documents/GitHub`. Inspect both working trees, including untracked files, when resuming.
+DME loads server data from a local JSON file. Each exporter supplies its own names, fields, rules, and scores. Paint and erase stay in the editor and can span floors.
 
-| Checkout | Starting revision | Main changes |
-| --- | --- | --- |
-| `DewralMapEditor-BlackTek` | `9547a78` | `editor/core/spawnplanner.*` owns the catalogue and current map. `spawnanalysisrosters.*` extracts zone and painted-area rosters. `spawncatalogue.*` evaluates server-defined fields, rules and coverage. `editor/qml/dialogs/SpawnPlannerDialog.qml` is the UI. `editor/map/mapview*` and `maprhiview.cpp` handle painting and preview. |
-| `Bygone-Illusion-BlackTek` | `940a617` | `data/scripts/globalevents/monster_spawn_catalog_export.lua` exports `data/monster_spawn_catalog.json` from the registered MonsterTypes at startup. Check the companion loot valuation helper and its existing Hunting Analyzer caller. |
+## Verified so far
 
-## Verified in this session
+- Qt Quick tests with a mock backend covered opening the planner, custom fields, missing values, right-click selection, long text at different window sizes, and nested loot. Run `qmltestrunner -platform windows -import tests/qml/imports -input tests/qml/tst_spawn_planner.qml` with the installed Qt kit.
+- A separate Lua exporter fixture used mocked game bindings with a real JSON encoder and verified first export, replacement, rollback after a failed rename, and retention of the last valid file on an empty registry. The fixture also checked price lookup and nested drop chances.
+- The earlier native Release build passed both planner tests and the editor startup, document tab, shutdown, and tilemap generator smokes. The search results sidebar smoke failed on both the feature build and its starting revision. That build predates the later planner UI and file changes.
 
-- The editor QML files parsed with the installed Qt `qmlformat`. Qt 6.10.2 `qmltestrunner` passed all three planner cases with the mock Backend and software Qt Quick. Use `-platform windows -import tests/qml/imports -input tests/qml/tst_spawn_planner.qml` with the vcpkg kit under `build-vs2026`.
-- Lua syntax checks passed. A temporary Lua fixture used the server's own JSON encoder with mocked game bindings and checked a first export, a replacement, a failed rename with restoration, and refusal to replace a valid export with an empty registry. It also registered an NPC price through the existing shop module, loaded that module again, and verified that the exporter kept the price.
-- Both checkout diffs passed `git diff --check`. Changes remain in the local working trees.
-- The current Bygone TOML files contain 833 monster zones and four boss zones. Use `ConvertedSpawn_z7_10` as a reference during runtime verification. It contains eight Dwarf Smiths and four Dwarf Warriors with 30-second configured intervals.
+## Next native check
 
-## Resume here
+On Windows, the current Release executable reproduced an access violation when creating the first smoke-test document. With `QML_DISK_CACHE=aot-bytecode,qmlc`, the startup, document, and editor shutdown smokes passed. The editor source now sets that default on Windows. After a rebuild, rerun the same smokes with the environment variable unset to verify the new default.
 
-- Interactive native planner checks and a real server export are pending. Keep server startup and deployment within the authorized environment.
-- During native UI verification, paint and erase on floors 7 and 8, switch and reload maps, and confirm that the analysis overlay and normal editing behave correctly. Compare a full zone with a partly painted zone.
-- Run a real export on an authorized BlackTek server instance. Confirm the number of monster definitions, levels and roles, and vendor price availability after NPC startup. Inspect one uncommon item with no NPC price and one weighted or event-driven zone.
-- Compare the same JSON in the editor and verify that the Gaps page orders the least represented bands and styles first. Valued loot uses base drop tables, currency and NPC prices. Radiant bonuses, market prices, and actual player clear rates are outside these estimates.
-- When both sides are ready, use **Tools → Spawn Planner**. The editor detects the default export next to `data/world`. For a map stored elsewhere, choose **Load server export** and select the local JSON copy.
+1. After an authorized rebuild, run `spawn_analysis_report_test` and `spawn_analysis_rosters_test`. Open the planner through **Tools** and by right-clicking a BlackTek monster or boss zone. Verify selection when a world zone overlaps it and when the spawn zone is empty.
+2. Load a fresh export. Check **Server folder**, **Open data file**, and **Reload data**. A failed load should leave the previous report in place. Switch from one map to another while loading a file and verify each map only shows its own data.
+3. Compare a full zone with the same tiles painted across floors. Paint and erase on two floors, then edit a blocking item and check that walkable tile counts update. Check one weighted spawn and one spawn without a fixed respawn schedule.
+4. Open a long loot table and the **Details** and **Spawn gaps** views at both normal and narrow widths. Check keyboard navigation, both editor themes, and the compact map controls.
 
-## Resume check · 30 November 2026
+## Map overlays, groups, and comparison
 
-The working trees still contain the editor and server changes. The QML fixture and the Lua syntax and export fixtures passed again. The server checkout has no generated `data/monster_spawn_catalog.json` yet.
+The approved work adds all three inspection tools in one release. Save groups and comparisons in `<map filename>.spawn-planner.json`. Groups link to current map zones. Compare keeps one benchmark pinned while scrolling through other columns, with the current painted area available as a temporary column. Overlay fields and filters use the server data. Spawn drafts and player build estimates are outside this work.
 
-The Visual Studio 2026 Release build in `build-vs2026` produced `dist/DME.exe`. Both native planner tests passed, along with editor startup, document tabs, editor shutdown and the tilemap generator dialog smokes. The rebuild simplified the lazy planner dialog wiring and fixed the C++ declaration used by Qt's generated type registration. The same tests passed with the default QML cache settings after those changes. The separate `search_results_sidebar` smoke failed on the feature build and on clean `9547a78`.
+Implementation checkpoints
 
-The existing Hunting Analyzer regression passed with the shared loot valuation helper. The standalone NPC regression fixture stopped in its setup or bank test with missing engine bindings. Source review and the focused pricing fixture confirmed the existing guarded shop tables persist, so the exporter uses those directly.
+- [x] Implement sidecar persistence, missing links and relinking, and unioned group area across floors.
+- [x] Implement group editing, benchmark comparison with frozen labels, and live painted-area comparison.
+- [x] Implement overlay rendering, its legend, combined filters, and a click-to-inspect mode.
+- [x] Run the Qt Quick suites with mock backends. Spawn Planner passed 25 checks, BlackTek zones passed 8, and zone labels passed 8. Planner QML parsing, the example JSON, and `git diff --check` passed.
+- [ ] After an authorized rebuild, run `spawn_planner_store_test`, `spawn_planner_overlay_test`, and the two spawn analysis tests. They cover sidecar isolation and validation, overlay rules, and overlapping zone area.
+- [ ] Verify native behavior on a multi-floor map. Check that overlays redraw on floor changes and that inspecting a zone leaves the map dirty state unchanged. Reopen a saved map to check its groups and pinned comparison. Switch maps and use Save As to check sidecar isolation, and check that a removed zone can be relinked. Check that an existing painted-area column follows subsequent paint and erase actions.
 
-## UI redesign
+## Usability follow-up
 
-The source now has a searchable, sortable hunt browser with a separate Coverage page. Monster loot expands on demand. Painting and Show on map switch to compact controls that leave the map visible. The mock Qt Quick tests cover the new controls, keyboard return from painting, coverage filters, and the report at a smaller size. The Release executable predates the redesign and needs a separate authorized rebuild for native verification.
+- [x] Add the current zone to an existing or new group directly from its report.
+- [x] Open Compare with the current report already included. Search by zone, group, or creature, pin from a column heading, and return to the original zone search or group.
+- [x] Keep the overlay inspection panel open across clicks. Show the floor, selected field, legend, and a short summary with a link to the full report.
+- [x] Run the mock-backed suites. Spawn Planner passed 27 checks, BlackTek zones passed 8, and zone labels passed 8.
+- [ ] Verify the new workflows in the native editor after an authorized rebuild.
 
-The Tools menu loads the planner through a zero-sized host. The dialog now uses the editor overlay for sizing and placement and draws a solid theme-colored frame. The test reproduces this loader path and checks opening and reopening in both themes. The compact report shows average level, XP and valued gold per kill first. Hourly ceilings and diagnostics open through **Details**. Nested loot shows its overall drop chance, including the parent container roll.
+## Comparison redesign
 
-## Configurable catalogue
+- [x] Use a searchable picker and a side-by-side table with a fixed reference column. Show actual values, signed differences, missing data, and partial data. Keep column actions in a menu and provide an All metrics view when the server defines key metrics.
+- [x] Check the comparison in mock renders at 930 px in Fluent and 620 px in Tibia UI. The Spawn Planner suite covers aligned scrolling, choosing a reference, clearing it from the column menu, the metrics toggle, and missing values.
+- [ ] After an authorized rebuild, verify on a saved map that clearing or changing the reference keeps the old column and that the comparison restores on reopen.
 
-DME reads the [spawn data format](spawn-catalogue.md). Bygone BlackTek writes it on startup. The file has optional top-level keys and no version field. A fictional example is included for other server owners. Each server's export supplies its own labels and category rules.
+## Respawn rates
 
-The Qt Quick tests passed for a custom ordered category, missing fields, map-only rosters, painted areas and nested tables. The isolated Lua exporter fixture passed with the server JSON encoder and NPC valuation helper. It checked configured Bygone fields, nested drop chances and file replacement and retention. The Hunting Analyzer regression passed. The native executable and C++ tests still need an authorized rebuild, and the integration still needs a live Bygone startup export.
+- [x] Add **Max kills per hour** to zone, painted-area, and group reports and to Compare. It uses the map's schedule and works without a creature catalogue.
+- [x] Document `{ "roster": "respawnsPerHour" }` as a JSON ratio input. Missing schedules and groups with unresolved members leave the rate unavailable.
+- [ ] After an authorized rebuild, run `spawn_analysis_report_test` and verify the estimate on a fixed spawn with weighted alternatives and on a painted area crossing floors.
 
-Catalogue selections now belong to the saved map. Switching maps or replacing the open file clears the previous catalogue and invalidates outstanding load results. During native testing, switch between maps from two servers while one catalogue is loading, then check that each map shows its own fields and that a map with no associated catalogue shows its roster alone.
+## Time-to-kill estimates
 
-## XP and gold comparison
-
-- The Bygone startup exporter provides HP and configured incoming DPS. Its JSON defines XP and valued gold per HP, XP density, and hourly XP and valued gold per 100 walkable tiles. Both potential scores use equal weights for reward per HP and hourly reward density. A score of 100 corresponds to the map median on both inputs. Painted areas use the baseline from mapped zones.
-- The planner reads the same optional `derived` definitions from any server catalogue. Sort by either potential score and expand **Details** for the inputs. **Server folder** locates the export locally and saves that choice for the current map. The schema and sharing guidance are in the [catalogue guide](spawn-catalogue.md).
-- Qt Quick mock verification passed with 16 results, including the generic prominent-score sort and report details. The isolated Lua fixture passed for HP, configured DPS, score definitions, nested loot and export replacement. Lua syntax and the Hunting Analyzer tracker regression also passed.
-- Native verification is pending an explicitly requested rebuild. At this checkpoint, the local Bygone JSON had 5,484 records and predated both score definitions. Run `spawn_analysis_report_test` and `spawn_analysis_rosters_test`, then load a fresh startup export and compare `ConvertedSpawn_z7_10` against a matching painted footprint. Test over several floors, edit one ground or blocking item, and confirm the score updates. Confirm the server-folder picker loads a current export and retains the previous report if the chosen folder has none.
+- [x] Add an optional seconds-per-kill input to each comparison column. Keep maximum rates in the table alongside estimates.
+- [x] Verify entry by keyboard, a focus change, and clearing the field with the mock QML backend.
+- [ ] After an authorized rebuild, run the native report tests. Verify 60-second respawns with 10-second kills, the solo cap on a dense spawn, and distinct reward rates across several respawn timers.

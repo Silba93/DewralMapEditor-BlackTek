@@ -14,13 +14,16 @@ DmeDialog {
     property var planner: Backend.spawnPlanner
     property string page: "zones"
     readonly property bool compactPainting: mapView.spawnAnalysisPainting
+    readonly property bool compactInspection: mapView.spawnPlannerInspecting === true
     property bool mapPeek: false
-    readonly property bool compactMode: compactPainting || mapPeek
+    readonly property bool compactMode: compactPainting || compactInspection || mapPeek
     readonly property bool hasCatalogue: planner.hasCatalogue
     readonly property bool areaSelected: planner.paintedAreaSelected
     readonly property bool hasPaint: mapView.spawnAnalysisFootprintCount > 0
     readonly property var report: planner.scope || ({})
     readonly property bool hasReport: !!report.name
+    readonly property string comparisonKey: areaSelected ? (hasPaint ? "painted" : "")
+                                                          : planner.selectedZoneId || ""
     readonly property var monsters: report.monsters || []
     readonly property var creatureNames: Array.from(new Set(monsters.map(monster => monster.name)))
     property list<string> hiddenCreatures: []
@@ -43,6 +46,12 @@ DmeDialog {
     property string expandedMonster: ""
     property bool showDetails: false
     property bool showCatalogue: false
+    property bool choosingGroup: false
+    property string groupFeedback: ""
+    property bool hasInspectedZone: false
+    property bool comparisonFromGroup: false
+    readonly property var availableGroups: (planner.groups || []).filter(group =>
+        !(group.members || []).some(member => member.key === comparisonKey))
     property point reportPosition: Qt.point(0, 0)
     readonly property var visibleGaps: {
         const category = coverageCategory < coverageFields.length ? coverageFields[coverageCategory].id : "unusedEntry";
@@ -52,7 +61,8 @@ DmeDialog {
 
     // The lazy loader has no geometry. Use the editor overlay as the popup's visual parent.
     parent: Overlay.overlay
-    title: compactPainting ? "Paint an area" : mapPeek ? "Spawn location" : "Spawn Planner"
+    title: compactPainting ? "Paint an area" : compactInspection ? "Inspect spawns"
+                          : mapPeek ? "Spawn location" : "Spawn Planner"
     width: Math.min(compactMode ? 380 : 1240, parent ? Math.max(0, parent.width - 24) : 1240)
     height: compactMode ? compactControls.implicitHeight + topPadding + bottomPadding + header.implicitHeight
                         : Math.min(840, parent ? Math.max(0, parent.height - 24) : 840)
@@ -115,7 +125,7 @@ DmeDialog {
                     text: metric.modelData.label
                 }
                 Heading {
-                    objectName: "spawnMetricValue"
+                    objectName: metric.modelData.id === "respawnsPerHour" ? "spawnRespawnsPerHour" : "spawnMetricValue"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     wrapMode: Text.Wrap
@@ -186,6 +196,34 @@ DmeDialog {
     function openPlanner() {
         open();
     }
+    function inspectOverlay() {
+        mapPeek = false;
+        hasInspectedZone = false;
+        mapView.startSpawnPlannerInspection();
+    }
+    function inspectOverlayZone(key) {
+        const zone = (planner.zones || []).find(entry => entry.key === key);
+        if (!zone)
+            return;
+        hasInspectedZone = selectZone(zone, false);
+    }
+    function openComparison(key = comparisonKey, asReference = false) {
+        if (!key)
+            return;
+        if (asReference)
+            planner.setBenchmark(key);
+        else if (!(planner.comparison?.columns || []).some(column => column.key === key))
+            planner.addComparisonColumn(key);
+        comparisonFromGroup = page === "groups";
+        page = "compare";
+        Qt.callLater(() => comparePage.prepareComparison());
+    }
+    function addCurrentToGroup(group) {
+        if (!group || !planner.addGroupZones(group.id, [comparisonKey]))
+            return;
+        choosingGroup = false;
+        groupFeedback = planner.plannerFileError ? "" : "Added to " + group.name;
+    }
     function setCreatureVisible(name, visible) {
         hiddenCreatures = visible ? hiddenCreatures.filter(hidden => hidden !== name)
                                  : Array.from(hiddenCreatures).concat(name);
@@ -249,6 +287,14 @@ DmeDialog {
         return prominentFirst(fields.filter(field => (field.summary || field.derived)
             && !field.details && fieldValue(report, field) !== undefined));
     }
+    function reportSummaryRows() {
+        const rows = [];
+        if (report.respawnsPerHour !== undefined && report.respawnsPerHour !== null)
+            rows.push({id: "respawnsPerHour", label: "Max kills per hour",
+                value: number(report.respawnsPerHour, 1),
+                description: "Assumes every enabled spawn attempt succeeds and each creature is killed immediately."});
+        return rows.concat(summaryFields().map(field => metricRow(report, field)));
+    }
     function metricRow(row, field, label) {
         return {label: label || field.label, value: fieldDisplay(row, field), description: field.description};
     }
@@ -304,8 +350,9 @@ DmeDialog {
             ? fieldLabel(field) + ": " + fieldFormat(fieldValue(row, field), field) : "";
         return [summary, row.identity || ""].filter(Boolean).join("\n");
     }
-    function selectZone(row) {
-        page = "zones";
+    function selectZone(row, openReport = true) {
+        if (openReport)
+            page = "zones";
         if (planner.selectedZoneId !== row.key)
             expandedMonster = "";
         planner.selectZone(row.key);
@@ -391,6 +438,10 @@ DmeDialog {
         mapPeek = false;
     }
     onCreatureFilterScopeChanged: hiddenCreatures = []
+    onComparisonKeyChanged: {
+        choosingGroup = false;
+        groupFeedback = "";
+    }
     onZoneFilterChanged: updateZoneFilter()
     onZoneSortChanged: updateZoneFilter()
     onFieldsChanged: {
@@ -418,12 +469,19 @@ DmeDialog {
             dialog.updateZoneFilter();
         }
     }
+    Connections {
+        target: dialog.mapView
+        ignoreUnknownSignals: true
+        function onSpawnPlannerZoneInspected(key) { dialog.inspectOverlayZone(key); }
+    }
     Shortcut {
         sequence: "Escape"
         enabled: dialog.visible && dialog.compactMode
         onActivated: {
             if (dialog.compactPainting)
                 dialog.finishPainting();
+            else if (dialog.compactInspection)
+                dialog.mapView.stopSpawnPlannerInspection();
             else
                 dialog.mapPeek = false;
         }
@@ -449,9 +507,29 @@ DmeDialog {
                 Layout.fillWidth: true
                 spacing: 6
                 DmeButton {
-                    text: "Spawns"
+                    text: "Map spawns"
                     checked: dialog.page === "zones"
                     onClicked: dialog.page = "zones"
+                }
+                DmeButton {
+                    text: "Planning groups"
+                    checked: dialog.page === "groups"
+                    onClicked: dialog.page = "groups"
+                }
+                DmeButton {
+                    text: "Compare"
+                    checked: dialog.page === "compare"
+                    onClicked: {
+                        if (dialog.page !== "compare") {
+                            dialog.comparisonFromGroup = dialog.page === "groups";
+                            dialog.page = "compare";
+                        }
+                    }
+                }
+                DmeButton {
+                    text: "Map overlay"
+                    checked: dialog.page === "overlay"
+                    onClicked: dialog.page = "overlay"
                 }
                 DmeButton {
                     text: "Spawn gaps"
@@ -532,6 +610,54 @@ DmeDialog {
                     text: dialog.planner.errorString || (!dialog.hasCatalogue && !dialog.planner.catalogueLoading
                         ? "Load server data to see creature stats and loot." : "")
                 }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: !!dialog.planner.plannerFileError
+
+                Caption {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: dialog.planner.plannerFileError || ""
+                }
+                DmeButton {
+                    text: "Retry save"
+                    visible: dialog.planner.canSavePlans
+                    onClicked: dialog.planner.savePlans()
+                }
+            }
+
+            SpawnPlannerMapOverlay {
+                id: overlayPage
+                visible: dialog.page === "overlay"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                planner: dialog.planner
+                mapView: dialog.mapView
+                onInspectRequested: dialog.inspectOverlay()
+            }
+            SpawnPlannerGroupsPage {
+                id: groupsPage
+                visible: dialog.page === "groups"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                planner: dialog.planner
+                onOpenZoneRequested: zone => dialog.openForZone(zone)
+                onCompareRequested: key => dialog.openComparison(key)
+                onCompareAgainstRequested: key => dialog.openComparison(key, true)
+            }
+            SpawnPlannerComparePage {
+                id: comparePage
+                visible: dialog.page === "compare"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                planner: dialog.planner
+                currentKey: dialog.comparisonFromGroup
+                    ? (dialog.planner.selectedGroupId ? "group:" + dialog.planner.selectedGroupId : "")
+                    : dialog.comparisonKey
+                returnToGroup: dialog.comparisonFromGroup
+                onReturnRequested: dialog.page = dialog.comparisonFromGroup ? "groups" : "zones"
             }
 
             GridLayout {
@@ -694,6 +820,28 @@ DmeDialog {
                                 onClicked: dialog.mapView.clearSpawnAnalysisFootprint()
                             }
                             DmeButton {
+                                objectName: "spawnUseBenchmark"
+                                visible: dialog.hasReport && !!dialog.comparisonKey && !dialog.areaSelected
+                                text: checked ? "Comparison reference" : "Compare others to this"
+                                checked: dialog.planner.comparison?.benchmarkKey === dialog.comparisonKey
+                                enabled: dialog.planner.canSavePlans && !checked
+                                onClicked: dialog.openComparison(dialog.comparisonKey, true)
+                            }
+                            DmeButton {
+                                objectName: "spawnCompareSelection"
+                                visible: dialog.hasReport && !!dialog.comparisonKey
+                                text: "Compare…"
+                                enabled: dialog.areaSelected || dialog.planner.canSavePlans
+                                onClicked: dialog.openComparison()
+                            }
+                            DmeButton {
+                                objectName: "spawnGroupSelection"
+                                visible: dialog.hasReport && !!dialog.comparisonKey && !dialog.areaSelected
+                                text: "Add to group…"
+                                enabled: dialog.planner.canSavePlans
+                                onClicked: dialog.choosingGroup = !dialog.choosingGroup
+                            }
+                            DmeButton {
                                 id: creatureFilterButton
                                 objectName: "spawnCreatureFilter"
                                 visible: dialog.creatureNames.length > 1 || dialog.creaturesFiltered
@@ -784,6 +932,41 @@ DmeDialog {
                                 onClicked: dialog.showDetails = !dialog.showDetails
                             }
                         }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: dialog.choosingGroup
+                            DmeComboBox {
+                                id: reportGroupPicker
+                                objectName: "spawnReportGroupPicker"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                model: dialog.availableGroups.length
+                                    ? dialog.availableGroups.map(group => group.name) : ["No eligible groups"]
+                                onModelChanged: currentIndex = 0
+                                Component.onCompleted: currentIndex = 0
+                            }
+                            DmeButton {
+                                objectName: "spawnReportAddGroup"
+                                text: "Add"
+                                enabled: dialog.availableGroups.length > 0
+                                onClicked: dialog.addCurrentToGroup(dialog.availableGroups[reportGroupPicker.currentIndex])
+                            }
+                            DmeButton {
+                                objectName: "spawnReportNewGroup"
+                                text: "New group…"
+                                onClicked: {
+                                    groupsPage.createForZone(dialog.comparisonKey, dialog.report.name);
+                                    dialog.choosingGroup = false;
+                                    dialog.page = "groups";
+                                }
+                            }
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            visible: !!dialog.groupFeedback
+                            wrapMode: Text.Wrap
+                            text: dialog.groupFeedback
+                        }
                         Caption {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
@@ -817,8 +1000,8 @@ DmeDialog {
                             Panel {
                                 Layout.fillWidth: true
                                 implicitHeight: stats.implicitHeight + 16
-                                visible: dialog.monsters.length > 0 && (dialog.summaryFields().length > 0
-                                         || !!dialog.report.identity || !!dialog.report.summaryNotice)
+                                visible: dialog.reportSummaryRows().length > 0 || (dialog.monsters.length > 0
+                                         && (!!dialog.report.identity || !!dialog.report.summaryNotice))
                                 ColumnLayout {
                                     id: stats
                                     anchors.fill: parent
@@ -845,7 +1028,7 @@ DmeDialog {
                                     }
                                     MetricGrid {
                                         valueSize: 18
-                                        rows: dialog.summaryFields().map(field => dialog.metricRow(dialog.report, field))
+                                        rows: dialog.reportSummaryRows()
                                     }
                                 }
                             }
@@ -1127,6 +1310,86 @@ DmeDialog {
             anchors.right: parent.right
             visible: dialog.compactMode
             spacing: 6
+            RowLayout {
+                Layout.fillWidth: true
+                visible: dialog.compactInspection
+                Caption {
+                    text: "Color by"
+                }
+                DmeComboBox {
+                    objectName: "spawnOverlayCompactField"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    model: overlayPage.fields.map(field => field.label)
+                    currentIndex: overlayPage.fields.findIndex(field => field.id === overlayPage.colourFieldId)
+                    onActivated: index => overlayPage.chooseColour(index + 1)
+                }
+                DmeButton {
+                    text: "Done"
+                    onClicked: dialog.mapView.stopSpawnPlannerInspection()
+                }
+            }
+            Caption {
+                Layout.fillWidth: true
+                visible: dialog.compactInspection
+                wrapMode: Text.Wrap
+                text: "Floor " + dialog.mapView.floor + (dialog.hasInspectedZone ? "" : " · Click a coloured zone")
+            }
+            ScrollView {
+                id: compactLegend
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(108, overlayLegend.implicitHeight)
+                visible: dialog.compactInspection && overlayLegend.entries.length > 0
+                contentWidth: availableWidth
+                clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                SpawnPlannerOverlayLegend {
+                    id: overlayLegend
+                    width: compactLegend.availableWidth
+                    entries: dialog.planner.overlayLegend || []
+                }
+            }
+            ColumnLayout {
+                visible: dialog.compactInspection && dialog.hasInspectedZone
+                Layout.fillWidth: true
+                Heading {
+                    objectName: "spawnOverlayInspectedName"
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: dialog.report.name || ""
+                }
+                Caption {
+                    Layout.fillWidth: true
+                    visible: !!text
+                    elide: Text.ElideRight
+                    text: dialog.report.identity || ""
+                }
+                MetricGrid {
+                    rows: dialog.reportSummaryRows().slice(0, 4)
+                    visible: rows.length > 0
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    DmeButton {
+                        objectName: "spawnOverlayOpenReport"
+                        text: "Full report"
+                        onClicked: {
+                            dialog.mapView.stopSpawnPlannerInspection();
+                            dialog.page = "zones";
+                            Qt.callLater(dialog.revealSelectedRow);
+                        }
+                    }
+                    DmeButton {
+                        text: "Compare…"
+                        enabled: dialog.planner.canSavePlans
+                        onClicked: {
+                            dialog.mapView.stopSpawnPlannerInspection();
+                            dialog.openComparison();
+                        }
+                    }
+                }
+            }
             RowLayout {
                 visible: dialog.compactPainting
                 Layout.fillWidth: true

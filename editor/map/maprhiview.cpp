@@ -480,6 +480,15 @@ public:
             uploadDyn(m_spawnAnalysisFootprintVbo, m_spawnAnalysisFootprintInst,
                       m_spawnAnalysisFootprintCount);
 
+            src->renderCollectSpawnPlannerOverlay(m_spawnPlannerOverlayInst,
+                                                   m_spawnPlannerOverlayColors);
+            m_spawnPlannerOverlayVbo.resize(static_cast<size_t>(m_spawnPlannerOverlayInst.size()));
+            m_spawnPlannerOverlayCount.resize(static_cast<size_t>(m_spawnPlannerOverlayInst.size()));
+            for (int i = 0; i < m_spawnPlannerOverlayInst.size(); ++i)
+                uploadDyn(m_spawnPlannerOverlayVbo[static_cast<size_t>(i)],
+                          m_spawnPlannerOverlayInst[i],
+                          m_spawnPlannerOverlayCount[static_cast<size_t>(i)]);
+
             src->renderCollectSpawnMarkInstances(m_spawnInst, m_spawnSelInst, &m_spawnFillInst);
             uploadDyn(m_spawnFillVbo, m_spawnFillInst, m_spawnFillCount);
             uploadDyn(m_spawnVbo, m_spawnInst, m_spawnCount);
@@ -720,6 +729,13 @@ public:
         rectangles(draws, m_spawnFillVbo, m_spawnFillCount, {0.569f,0.451f,0.745f,0.12f}, matrix);
         rectangles(draws, m_spawnVbo, m_spawnCount, m_modernZones ? QVector4D(0.72f,0.54f,0.89f,0.75f) : QVector4D(0.72f, 0.35f, 0.86f, 0.45f), matrix);
         rectangles(draws, m_spawnSelVbo, m_spawnSelCount, m_modernZones ? QVector4D(0.80f,0.65f,1.0f,0.95f) : QVector4D(0.36f, 0.17f, 0.43f, 0.6f), matrix);
+        for (int i = 0; i < m_spawnPlannerOverlayColors.size(); ++i) {
+            const QColor color = m_spawnPlannerOverlayColors[i];
+            rectangles(draws, m_spawnPlannerOverlayVbo[static_cast<size_t>(i)],
+                       m_spawnPlannerOverlayCount[static_cast<size_t>(i)],
+                       QVector4D(float(color.redF()), float(color.greenF()),
+                                 float(color.blueF()), 0.34f), matrix);
+        }
 
     }
     void pointers(Draws &draws)
@@ -835,6 +851,7 @@ public:
         m_blackTekMarkerVbo.resetGpu();
         m_blackTekPaintVbo.resetGpu();
         m_spawnAnalysisFootprintVbo.resetGpu();
+        for (auto &buffer : m_spawnPlannerOverlayVbo) buffer.resetGpu();
         for (auto &buffer : m_numberedZoneVbo) buffer.resetGpu();
         for (auto &buffer : m_numberedZoneBorderVbo) buffer.resetGpu();
         for (auto &buffer : m_zoneBorderVbo) buffer.resetGpu();
@@ -1000,6 +1017,10 @@ public:
     MapRenderBuffer m_spawnAnalysisFootprintVbo;
     std::vector<float> m_spawnAnalysisFootprintInst;
     int m_spawnAnalysisFootprintCount = 0;
+    std::vector<MapRenderBuffer> m_spawnPlannerOverlayVbo;
+    QVector<std::vector<float>> m_spawnPlannerOverlayInst;
+    std::vector<int> m_spawnPlannerOverlayCount;
+    QVector<QColor> m_spawnPlannerOverlayColors;
 
     FloorLight m_floorLights[16];
     quint32 m_lightVer = 0;

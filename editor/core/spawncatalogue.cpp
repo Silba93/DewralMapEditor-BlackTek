@@ -147,6 +147,10 @@ bool SpawnCatalogue::load(const QJsonObject &root, QString *error)
             field.derived = derivedValue.toObject();
             const QString op = stringValue(field.derived, QStringLiteral("op"));
             const auto validateReference = [&](const QJsonObject &reference, bool allowGeometry) {
+                if (reference.contains(QStringLiteral("roster")))
+                    return reference.size() == 1
+                        && reference.value(QStringLiteral("roster")).toString()
+                            == QLatin1String("respawnsPerHour");
                 if (allowGeometry && reference.value(QStringLiteral("geometry")).toString()
                     == QLatin1String("walkableTiles")) return true;
                 const QString id = stringValue(reference, QStringLiteral("field"));
@@ -479,7 +483,8 @@ void SpawnCatalogue::applyCategory(QVariantMap &report) const
 }
 
 QVariantMap SpawnCatalogue::analyze(const SpawnAnalysisRosters::Roster &roster,
-                                    bool area, bool includeMonsters) const
+                                    bool area, bool includeMonsters,
+                                    double secondsPerKill) const
 {
     struct CreatureTotal {
         QString name;
@@ -494,6 +499,7 @@ QVariantMap SpawnCatalogue::analyze(const SpawnAnalysisRosters::Roster &roster,
         double weight = 0.0;
         double knownWeight = 0.0;
         double hourly = 0.0;
+        double estimatedHourly = 0.0;
         bool hourlyKnown = true;
         bool hourlyEligible = false;
         QHash<QString, double> mix;
@@ -520,6 +526,9 @@ QVariantMap SpawnCatalogue::analyze(const SpawnAnalysisRosters::Roster &roster,
     QMap<int, int> floors;
     QVector<FieldTotal> totals(m_fieldRows.size());
     bool uncertain = !roster.placementKnown;
+    bool respawnRateKnown = roster.supportsSteadyRateProxy && roster.placementKnown;
+    double respawnsPerHour = 0.0;
+    double estimatedRespawnsPerHour = 0.0;
     int knownCount = 0;
     double rosterWeight = 0.0;
     for (const auto &entry : roster.monsters) {
@@ -528,6 +537,8 @@ QVariantMap SpawnCatalogue::analyze(const SpawnAnalysisRosters::Roster &roster,
         const bool known = creature != m_creatures.cend();
         const bool placementUncertain = entry.regionPlaced || (!entry.hasPosition && !entry.hasExpectedCount);
         const double weight = weightOf(entry);
+        if (entry.chance > 0 && placementUncertain)
+            respawnRateKnown = false;
         if (entry.hasPosition) ++floors[entry.position.z];
         if (known) ++knownCount;
         uncertain |= placementUncertain || (m_loaded && !m_creatures.isEmpty() && !known && weight > 0);
@@ -541,6 +552,26 @@ QVariantMap SpawnCatalogue::analyze(const SpawnAnalysisRosters::Roster &roster,
         }
         if (weight <= 0.0) continue;
         rosterWeight += weight;
+
+        const bool slotCanRespawn = entry.chance > 0;
+        double slotRespawnsPerHour = 0.0;
+        double slotEstimatedRespawnsPerHour = 0.0;
+        if (slotCanRespawn) {
+            if (entry.intervalSeconds > 0) {
+                // Report the theoretical configured maximum. The server retries
+                // failed chance rolls on a later interval, so multiplying by the
+                // roll chance would describe an expected attempt rate instead.
+                slotRespawnsPerHour = weight * 3600.0 / entry.intervalSeconds;
+                respawnsPerHour += slotRespawnsPerHour;
+                if (secondsPerKill > 0.0) {
+                    slotEstimatedRespawnsPerHour = weight * 3600.0
+                        / (entry.intervalSeconds + secondsPerKill);
+                    estimatedRespawnsPerHour += slotEstimatedRespawnsPerHour;
+                }
+            } else {
+                respawnRateKnown = false;
+            }
+        }
 
         for (qsizetype i = 0; i < m_fieldRows.size(); ++i) {
             const auto &field = m_fieldRows[i];
@@ -562,17 +593,20 @@ QVariantMap SpawnCatalogue::analyze(const SpawnAnalysisRosters::Roster &roster,
                 if (!categories.isEmpty()) total.weight += weight;
                 for (const auto &category : categories) total.mix[category] += weight;
             }
-            if (field.hourly && entry.chance > 0) {
+            if (field.hourly && slotCanRespawn) {
                 total.hourlyEligible = true;
                 total.hourlyKnown &= hasNumber && entry.intervalSeconds > 0;
                 if (hasNumber && entry.intervalSeconds > 0)
-                    total.hourly += number * weight * 3600.0 / entry.intervalSeconds;
+                    total.hourly += number * slotRespawnsPerHour;
+                if (hasNumber && secondsPerKill > 0.0)
+                    total.estimatedHourly += number * slotEstimatedRespawnsPerHour;
             }
         }
     }
 
     QVariantMap values;
     QVariantMap hourly;
+    QVariantMap estimatedHourly;
     QVariantMap mixes;
     QVariantMap rawTotals;
     QSet<QString> completeNumericFields;
@@ -609,6 +643,23 @@ QVariantMap SpawnCatalogue::analyze(const SpawnAnalysisRosters::Roster &roster,
             hourly.insert(field.id, total.hourly);
     }
 
+    double paceScale = 1.0;
+    if (secondsPerKill > 0.0 && respawnRateKnown) {
+        const double killTimeLimit = 3600.0 / secondsPerKill;
+        if (estimatedRespawnsPerHour > killTimeLimit && estimatedRespawnsPerHour > 0.0) {
+            paceScale = killTimeLimit / estimatedRespawnsPerHour;
+            estimatedRespawnsPerHour = killTimeLimit;
+        }
+        for (qsizetype i = 0; i < m_fieldRows.size(); ++i) {
+            const auto &field = m_fieldRows[i];
+            const auto &total = totals[i];
+            if (field.hourly && total.hourlyKnown
+                && std::isfinite(total.estimatedHourly)) {
+                estimatedHourly.insert(field.id, total.estimatedHourly * paceScale);
+            }
+        }
+    }
+
     for (const auto &field : m_fieldRows) {
         if (field.derived.isEmpty()) continue;
         const QString op = stringValue(field.derived, QStringLiteral("op"));
@@ -616,6 +667,11 @@ QVariantMap SpawnCatalogue::analyze(const SpawnAnalysisRosters::Roster &roster,
         bool valid = true;
         if (op == QLatin1String("ratio")) {
             const auto valueFor = [&](const QJsonObject &reference, double *value) {
+                if (reference.value(QStringLiteral("roster")).toString()
+                    == QLatin1String("respawnsPerHour")) {
+                    return respawnRateKnown && std::isfinite(respawnsPerHour)
+                        && numeric(respawnsPerHour, value);
+                }
                 if (reference.value(QStringLiteral("geometry")).toString()
                     == QLatin1String("walkableTiles")) {
                     if (roster.walkableTileCount && *roster.walkableTileCount > 0) {
@@ -687,6 +743,12 @@ QVariantMap SpawnCatalogue::analyze(const SpawnAnalysisRosters::Roster &roster,
                        {"monsterCount", roster.monsters.size()}, {"knownMonsterCount", knownCount},
                        {"fields", values}, {"hourly", hourly}, {"mixes", mixes}, {"uncertain", uncertain},
                        {"floors", floorRows}};
+    if (respawnRateKnown && std::isfinite(respawnsPerHour))
+        result.insert(QStringLiteral("respawnsPerHour"), respawnsPerHour);
+    if (secondsPerKill > 0.0 && respawnRateKnown && std::isfinite(estimatedRespawnsPerHour)) {
+        result.insert(QStringLiteral("estimatedRespawnsPerHour"), estimatedRespawnsPerHour);
+        result.insert(QStringLiteral("estimatedHourly"), estimatedHourly);
+    }
     QStringList completeFields = completeNumericFields.values();
     result.insert(QStringLiteral("_completeNumericFields"), completeFields);
     if (roster.walkableTileCount)
@@ -706,6 +768,17 @@ QVariantMap SpawnCatalogue::analyzeRoster(const SpawnAnalysisRosters::Roster &ro
 {
     auto result = analyze(roster, area, true);
     result.remove(QStringLiteral("_completeNumericFields"));
+    applyCategory(result);
+    return result;
+}
+
+QVariantMap SpawnCatalogue::analyzeRosterForComparison(
+    const SpawnAnalysisRosters::Roster &roster, bool area,
+    double secondsPerKill) const
+{
+    auto result = analyze(roster, area, false, secondsPerKill);
+    result.remove(QStringLiteral("monsters"));
+    result.remove(QStringLiteral("metricNotes"));
     applyCategory(result);
     return result;
 }
@@ -743,6 +816,13 @@ void SpawnCatalogue::buildBaseline(const QVector<SpawnAnalysisRosters::Roster> &
     QSet<QString> placed;
     for (const auto &roster : rosters) {
         auto summary = analyze(roster, false, false);
+        const QStringList complete = summary.value(QStringLiteral("_completeNumericFields")).toStringList();
+        QStringList incomplete;
+        for (const Field &field : m_fieldRows)
+            if (field.type == QLatin1String("number") && !complete.contains(field.id))
+                incomplete.append(field.id);
+        summary.insert(QStringLiteral("completeFields"), complete);
+        summary.insert(QStringLiteral("incompleteFields"), incomplete);
         summary.remove(QStringLiteral("_completeNumericFields"));
         const auto values = summary.value("fields").toMap();
         if (!summary.value("uncertain").toBool()) {

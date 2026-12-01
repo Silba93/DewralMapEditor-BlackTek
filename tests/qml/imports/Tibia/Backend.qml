@@ -213,6 +213,17 @@ QtObject {
         property string selectedZoneId: ""
         property bool paintedAreaSelected: false
         property var openedMap: null
+        property var groups: []
+        property var groupReport: ({})
+        property string selectedGroupId: ""
+        property string plannerFileError: ""
+        property bool canSavePlans: true
+        property var comparison: ({benchmarkKey: "", fields: [], columns: []})
+        property var overlayFields: []
+        property var overlayLegend: []
+        property int overlayMatchCount: 0
+        property string overlayFieldId: ""
+        property var overlayRules: []
         signal overviewChanged()
         function open(mapView) { openedMap = mapView; }
         function close() { openedMap = null; }
@@ -222,6 +233,63 @@ QtObject {
         function selectZone(id) { selectedZoneId = id; paintedAreaSelected = false; }
         function selectBlackTekZone(source, name) { selectZone(source + ":" + name); }
         function selectPaintedArea() { paintedAreaSelected = true; selectedZoneId = ""; }
+        function setOverlay(fieldId, rules) { overlayFieldId = fieldId; overlayRules = rules; overlayFields = overlayFields.slice(); }
+        function createGroup(name, purpose) {
+            selectedGroupId = "group-" + groups.length
+            groups = groups.concat({id: selectedGroupId, name: name, purpose: purpose, members: [], report: {}})
+            return selectedGroupId
+        }
+        function selectGroup(id) { selectedGroupId = id; }
+        function addGroupZones(id, keys) {
+            const members = keys.map(key => {
+                const zone = zones.find(row => row.key === key)
+                return {key: key, name: zone.name, missing: false}
+            })
+            groups = groups.map(group => group.id === id
+                ? Object.assign({}, group, {members: group.members.concat(members)}) : group)
+            return true
+        }
+        function setBenchmark(key) {
+            if (key)
+                addComparisonColumn(key)
+            comparison = Object.assign({}, comparison, {benchmarkKey: key})
+            return true
+        }
+        function addComparisonColumn(key) {
+            if (!comparison.columns.some(column => column.key === key)) {
+                const zone = zones.find(row => row.key === key)
+                    || groups.find(group => "group:" + group.id === key) || scope
+                const column = {key: key, label: zone.name, complete: true, values: zone.fields || {}, deltas: {}}
+                comparison = Object.assign({}, comparison, {columns: comparison.columns.concat(column)})
+            }
+            return true
+        }
+        function removeComparisonColumn(key) {
+            comparison = Object.assign({}, comparison, {columns: comparison.columns.filter(column => column.key !== key)})
+        }
+        function setComparisonSecondsPerKill(key, seconds) {
+            const columns = comparison.columns.map(column => {
+                if (column.key !== key)
+                    return column
+                const values = Object.assign({}, column.values)
+                if (seconds > 0)
+                    values.estimatedKills = 51.4
+                else
+                    delete values.estimatedKills
+                return Object.assign({}, column, {secondsPerKill: seconds, values: values})
+            })
+            const fields = comparison.fields.filter(field => field.id !== "estimatedKills")
+            if (columns.some(column => column.secondsPerKill > 0))
+                fields.push({id: "estimatedKills", label: "Estimated kills per hour",
+                    type: "number", decimals: 1, paceEstimate: true})
+            comparison = Object.assign({}, comparison, {columns: columns, fields: fields})
+        }
+        function moveComparisonColumn(key, index) {
+            const columns = comparison.columns.slice()
+            const from = columns.findIndex(column => column.key === key)
+            if (from >= 0) columns.splice(index, 0, columns.splice(from, 1)[0])
+            comparison = Object.assign({}, comparison, {columns: columns})
+        }
     }
     property QtObject fileTools: QtObject {
         property string text: ""

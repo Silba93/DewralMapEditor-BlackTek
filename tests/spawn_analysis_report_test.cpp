@@ -49,8 +49,10 @@ int main(int argc, char **argv)
 
     const auto survey = zone(QStringLiteral("Survey"), {placement(QStringLiteral("Tin Lookout"))});
     SpawnCatalogue catalogue;
+    const auto withoutCatalogue = catalogue.analyzeRoster(survey);
     expect(catalogue.fields().isEmpty()
-           && catalogue.analyzeRoster(survey).value("monsters").toList().size() == 1,
+           && withoutCatalogue.value("monsters").toList().size() == 1
+           && withoutCatalogue.value("respawnsPerHour").toDouble() == 60.0,
            "Keep the roster available without a catalogue");
 
     const QByteArray definition = R"json({
@@ -63,6 +65,12 @@ int main(int argc, char **argv)
         {"id":"hourlyRatio","label":"Hourly ratio","type":"number",
          "derived":{"op":"ratio","numerator":{"field":"supplies","source":"hourly"},
                     "denominator":{"field":"health","source":"hourly"}}},
+        {"id":"suppliesPerRespawn","label":"Supplies per respawn","type":"number",
+         "derived":{"op":"ratio","numerator":{"field":"supplies","source":"hourly"},
+                    "denominator":{"roster":"respawnsPerHour"}}},
+        {"id":"respawnsPerArea","label":"Respawns per area","type":"number",
+         "derived":{"op":"ratio","numerator":{"roster":"respawnsPerHour"},
+                    "denominator":{"geometry":"walkableTiles"}}},
         {"id":"density","label":"Supplies per area","type":"number",
          "derived":{"op":"ratio","numerator":{"field":"supplies","source":"total"},
                     "denominator":{"geometry":"walkableTiles"}}},
@@ -98,7 +106,7 @@ int main(int argc, char **argv)
     input.close();
     QString error;
     expect(catalogue.loadFile(input.fileName(), &error), "Load a generic catalogue");
-    expect(catalogue.fields().size() == 9 && catalogue.coverageLabel() == QStringLiteral("Unplaced creatures"),
+    expect(catalogue.fields().size() == 11 && catalogue.coverageLabel() == QStringLiteral("Unplaced creatures"),
            "Expose the catalogue's declarations");
 
     auto watched = placement(QStringLiteral("Tin Lookout"));
@@ -139,7 +147,9 @@ int main(int argc, char **argv)
     }
     expect(overviewHasDescription, "Publish the category explanation in zone overview rows");
     const auto zero = catalogue.analyzeRoster(survey).value("fields").toMap();
-    expect(!zero.contains("suppliesPerHealth") && !zero.contains("hourlyRatio"),
+    expect(!zero.contains("suppliesPerHealth") && !zero.contains("hourlyRatio")
+           && zero.contains("suppliesPerRespawn")
+           && zero.value("suppliesPerRespawn").toDouble() == 0.0,
            "Omit ratios whose denominator is zero");
 
     const auto report = catalogue.analyzeRoster(mixed);
@@ -154,8 +164,12 @@ int main(int argc, char **argv)
            "Use the same evaluator for painted areas");
     expect(values.value("suppliesPerHealth").toDouble() == 4.0
            && values.value("hourlyRatio").toDouble() == 4.0
+           && values.value("suppliesPerRespawn").toDouble() == 2.0
+           && values.value("respawnsPerArea").toDouble() == 7.5
            && values.value("density").toDouble() == 0.25,
-           "Evaluate total, fixed-schedule hourly, and walkable-tile ratios");
+           "Evaluate field-to-rate, rate-to-area, hourly, total, and walkable-tile ratios");
+    expect(report.value("respawnsPerHour").toDouble() == 60.0,
+           "Count weighted alternatives as one spawn slot when estimating maximum respawns per hour");
     expect(report.value("walkableTileCount").toLongLong() == 8,
            "Expose available walkable area geometry to the report");
     const double expectedIndex = 100.0 * (2.0 / 29.0 + 2.0 * (4.0 / 4.5)) / 3.0;
@@ -163,12 +177,81 @@ int main(int argc, char **argv)
            "Weight the painted area's outputs against positive mapped-zone medians");
     expect(report.value("hourly").toMap().value("supplies").toDouble() == 120.0,
            "Calculate requested interval-based estimates");
+    const auto pacedMixed = catalogue.analyzeRosterForComparison(mixed, false, 10.0);
+    const double oneSlotPace = 3600.0 / 70.0;
+    expect(std::abs(pacedMixed.value("estimatedRespawnsPerHour").toDouble() - oneSlotPace) < 1e-9
+           && std::abs(pacedMixed.value("estimatedHourly").toMap().value("supplies").toDouble()
+                       - 2.0 * oneSlotPace) < 1e-9,
+           "Estimate kills and hourly reward from the same respawn interval plus kill time");
+    auto twoSlotRoster = zone(QStringLiteral("Two different rewards"),
+        {placement(QStringLiteral("Tin Lookout")), placement(QStringLiteral("Patrol Scout"))});
+    twoSlotRoster.monsters[1].intervalSeconds = 120;
+    const auto twoSlotPace = catalogue.analyzeRosterForComparison(twoSlotRoster, false, 10.0);
+    const double slowerSlotPace = 3600.0 / 130.0;
+    expect(std::abs(twoSlotPace.value("estimatedRespawnsPerHour").toDouble()
+                    - (oneSlotPace + slowerSlotPace)) < 1e-9
+           && std::abs(twoSlotPace.value("estimatedHourly").toMap().value("supplies").toDouble()
+                       - 8.0 * slowerSlotPace) < 1e-9
+           && twoSlotPace.value("respawnsPerHour").toDouble() == 90.0
+           && twoSlotPace.value("hourly").toMap().value("supplies").toDouble() == 240.0,
+           "Sum different creature rewards using each adjusted slot rate");
+    const auto slowerPace = catalogue.analyzeRosterForComparison(mixed, false, 20.0);
+    expect(std::abs(slowerPace.value("estimatedRespawnsPerHour").toDouble() - 45.0) < 1e-9,
+           "Allow comparison columns to use different kill-time assumptions");
+    QVector<SpawnAnalysisRosters::Monster> manySlots;
+    for (int i = 0; i < 100; ++i)
+        manySlots.append(placement(QStringLiteral("Patrol Scout")));
+    const auto capped = catalogue.analyzeRosterForComparison(
+        zone(QStringLiteral("Solo cap"), std::move(manySlots)), false, 1.0);
+    expect(std::abs(capped.value("estimatedRespawnsPerHour").toDouble() - 3600.0) < 1e-9
+           && std::abs(capped.value("estimatedHourly").toMap().value("supplies").toDouble()
+                       - 8.0 * 3600.0) < 1e-9,
+           "Cap solo kill rate and scale configured hourly reward by the same factor");
+    auto pacedUnknownRoster = zone(QStringLiteral("Unknown pace interval"),
+        {placement(QStringLiteral("Tin Lookout"))});
+    pacedUnknownRoster.monsters[0].intervalSeconds = 0;
+    const auto pacedUnknownSchedule = catalogue.analyzeRosterForComparison(pacedUnknownRoster, false, 10.0);
+    expect(!pacedUnknownSchedule.contains("estimatedRespawnsPerHour")
+           && !pacedUnknownSchedule.contains("estimatedHourly"),
+           "Withhold pace estimates when an enabled slot has no known interval");
+    const auto pacedMissingReward = catalogue.analyzeRosterForComparison(
+        zone(QStringLiteral("Missing pace reward"), {placement(QStringLiteral("Unplaced"))}), false, 10.0);
+    expect(pacedMissingReward.contains("estimatedRespawnsPerHour")
+           && !pacedMissingReward.value("estimatedHourly").toMap().contains("supplies"),
+           "Keep a known kill-rate estimate while withholding an incomplete reward estimate");
     expect(report.value("floors").toList().size() == 2, "Keep floors visible in a mixed roster");
     mixed.supportsSteadyRateProxy = false;
     const auto dynamic = catalogue.analyzeRoster(mixed);
     expect(dynamic.value("hourly").toMap().isEmpty()
+           && !dynamic.contains("respawnsPerHour")
            && !dynamic.value("fields").toMap().contains("hourlyRatio"),
            "Withhold hourly estimates and ratios for dynamic spawns");
+    auto unknownInterval = zone(QStringLiteral("Unknown schedule"),
+        {placement(QStringLiteral("Tin Lookout"))});
+    unknownInterval.monsters[0].intervalSeconds = 0;
+    const auto unknownSchedule = catalogue.analyzeRoster(unknownInterval);
+    expect(!unknownSchedule.contains("respawnsPerHour")
+           && !unknownSchedule.value("fields").toMap().contains("suppliesPerRespawn"),
+           "Withhold rate-dependent metrics when an enabled slot has no respawn interval");
+    auto disabled = zone(QStringLiteral("Disabled schedule"),
+        {placement(QStringLiteral("Tin Lookout"))});
+    disabled.monsters[0].chance = 0;
+    const auto disabledReport = catalogue.analyzeRoster(disabled);
+    expect(disabledReport.contains("respawnsPerHour")
+           && disabledReport.value("respawnsPerHour").toDouble() == 0.0,
+           "Report zero for a fully known fixed roster with every slot disabled");
+    auto unknownPlacement = zone(QStringLiteral("Unknown placement"),
+        {placement(QStringLiteral("Tin Lookout"))});
+    unknownPlacement.placementKnown = false;
+    expect(!catalogue.analyzeRoster(unknownPlacement).contains("respawnsPerHour"),
+           "Withhold the rate when roster placement is uncertain");
+    auto unpositionedEntry = placement(QStringLiteral("Tin Lookout"));
+    unpositionedEntry.hasPosition = false;
+    unpositionedEntry.hasExpectedCount = false;
+    const auto unpositioned = catalogue.analyzeRoster(zone(QStringLiteral("Unpositioned entry"),
+        {unpositionedEntry}));
+    expect(!unpositioned.contains("respawnsPerHour"),
+           "Withhold the rate when an enabled entry has no known position or count");
 
     bool foundTable = false;
     for (const auto &value : report.value("monsters").toList()) {
@@ -207,8 +290,15 @@ int main(int argc, char **argv)
         return catalogue.load(QJsonDocument::fromJson(json).object(), &error);
     };
     expect(!load(QByteArrayLiteral(R"({"fields":[{"id":"a","label":"A","type":"bogus"}]})"))
-           && catalogue.fields().size() == 9,
+           && catalogue.fields().size() == 11,
            "Reject malformed catalogues and retain the previous one");
+    expect(!load(QByteArrayLiteral(R"({"fields":[
+             {"id":"a","label":"A","type":"number","summary":"average"},
+             {"id":"bad","label":"Bad rate reference","type":"number","derived":{
+               "op":"ratio","numerator":{"roster":"unsupportedRate"},
+               "denominator":{"field":"a","source":"summary"}}}]})"))
+           && catalogue.fields().size() == 11,
+           "Reject unrecognized built-in roster rate references and keep the loaded catalogue");
     expect(load(QByteArrayLiteral("{}"))
            && catalogue.isLoaded() && catalogue.size() == 0 && catalogue.fields().isEmpty(),
            "Allow catalogues with no gameplay fields");

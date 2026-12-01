@@ -67,6 +67,12 @@ positions = ["120:120:7"]
 spawn_type = "boss"
 policy = "fixed"
 
+[SharedTile]
+positions = ["101:101:8"]
+spawn_type = "monster"
+policy = "fixed"
+monsters = [{ name = "Fixed Mage", interval = 30 }]
+
 [ProtectionZone]
 positions = ["100:100:7"]
 flags = ["protection"]
@@ -78,15 +84,17 @@ flags = ["protection"]
     expect(map.loadFile(mapPath), "Load the map with its linked BlackTek zone data");
     SpawnAnalysisRosters::Index index(map);
     const auto &all = index.zones();
-    expect(all.rosters.size() == 3,
+    expect(all.rosters.size() == 4,
            "List fixed, player-relative, and empty boss zones in the map-wide roster index");
     expect(map.blackTekZoneAt(100, 100, 7).value("name").toString() == QStringLiteral("ProtectionZone")
            && map.blackTekSpawnZoneAt(100, 100, 7, false).value("name").toString() == QStringLiteral("AcrossFloors"),
            "Find the monster zone even under a smaller world zone");
 
     const SpawnAnalysisRosters::Roster *fixed = nullptr;
+    const SpawnAnalysisRosters::Roster *shared = nullptr;
     for (const auto &roster : all.rosters) {
         if (roster.name == QStringLiteral("AcrossFloors")) fixed = &roster;
+        if (roster.name == QStringLiteral("SharedTile")) shared = &roster;
     }
     expect(fixed && fixed->areaTileCount == 8 && fixed->placementKnown,
            "Count the full inclusive 2 by 2 area on both floors");
@@ -105,6 +113,16 @@ flags = ["protection"]
            && empty->key == QStringLiteral("blacktek:%1:%2").arg(hit.value("sourceFile").toString(), empty->name)
            && empty->monsters.isEmpty(),
            "Keep empty configured boss zones available as planner targets");
+    const auto grouped = index.combine({fixed->key, fixed->key, empty->key});
+    expect(grouped && grouped->monsters.size() == 3 && grouped->areaTileCount == 9,
+           "Combine distinct raw rosters and deduplicate repeated group membership");
+    expect(shared, "Index the spawn that overlaps the multi-floor zone");
+    const auto overlapping = index.combine({fixed->key, shared->key});
+    expect(overlapping && overlapping->monsters.size() == 4 && overlapping->areaTileCount == 8,
+           "Count separate spawn slots on the same tile and count their shared area once");
+    const auto unresolvedSafe = index.combine({QStringLiteral("blacktek:missing:file.toml:Gone")});
+    expect(unresolvedSafe && unresolvedSafe->monsters.isEmpty(),
+           "Keep a group with only unresolved references analyzable as an empty roster");
     expect(fixed->monsters[0].hasPosition && fixed->monsters[0].position.x == 100
            && fixed->monsters[0].position.y == 100 && fixed->monsters[0].position.z == 7,
            "Use the server's default zero offset at the range origin");
@@ -177,6 +195,9 @@ flags = ["protection"]
            && map.addItem(100, 101, 8, 102),
            "Place clear and blocked ground plus a loose item without ground");
     SpawnAnalysisRosters::Index walkableIndex(map, &items);
+    const auto walkableGroup = walkableIndex.combine({fixed->key, shared->key});
+    expect(walkableGroup && walkableGroup->walkableTileCount == 2,
+           "Count walkable area once across overlapping group members");
     for (const auto &roster : walkableIndex.zones().rosters) {
         if (roster.name == QStringLiteral("AcrossFloors"))
             expect(roster.walkableTileCount == 2, "Count only clear ground across both floors");

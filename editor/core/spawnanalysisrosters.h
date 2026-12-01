@@ -80,8 +80,10 @@ public:
     explicit Index(const OtbmReader &map, const OtbReader *items = nullptr);
 
     const Result &zones() const { return m_zones; }
+    const QVector<IndexedRoster> &indexedRosters() const { return m_indexed; }
     Result collectFootprint(const QSet<quint64> &footprintKeys) const;
     std::optional<qint64> walkableTileCountForFootprint(const QSet<quint64> &footprintKeys) const;
+    std::optional<Roster> combine(const QStringList &keys, QStringList *diagnostics = nullptr) const;
 
 private:
     Result m_zones;

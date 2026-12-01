@@ -26,6 +26,9 @@ public:
     QVariantList gaps() const { return m_gaps; }
     QVariantMap analyzeRoster(const SpawnAnalysisRosters::Roster &roster,
                               bool area = false) const;
+    QVariantMap analyzeRosterForComparison(const SpawnAnalysisRosters::Roster &roster,
+                                           bool area = false,
+                                           double secondsPerKill = 0.0) const;
 
 private:
     struct Creature {
@@ -51,7 +54,8 @@ private:
         QVariantMap definition;
     };
     QVariantMap analyze(const SpawnAnalysisRosters::Roster &roster,
-                        bool area, bool includeMonsters) const;
+                        bool area, bool includeMonsters,
+                        double secondsPerKill = 0.0) const;
     QString creatureKey(const QString &name) const;
     static QString normalizedName(const QString &name);
     static bool validValue(const QString &type, const QJsonValue &value);

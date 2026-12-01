@@ -447,6 +447,8 @@ void MapView::setOtbm(OtbmReader *reader)
     if (m_otbm == reader) return;
     stopSpawnAnalysisPainting();
     clearSpawnAnalysisFootprint();
+    stopSpawnPlannerInspection();
+    setSpawnPlannerOverlay({});
     m_spawnAnalysisMapPath.clear();
     if (m_blackTekZonePaintActive) stopBlackTekZonePainting();
     m_blackTekZonePreviewSource.clear();
@@ -540,6 +542,64 @@ void MapView::setSpawnAnalysisFootprintVisible(bool visible)
     m_spawnAnalysisFootprintVisible = visible;
     ++m_metadataOverlayVersion;
     emit spawnAnalysisFootprintVisibilityChanged();
+    emit contentUpdated();
+    update();
+}
+
+void MapView::startSpawnPlannerInspection()
+{
+    if (m_spawnPlannerInspecting) return;
+    // A planner click is an inspection action. Finish any in-progress painted
+    // analysis stroke before taking ownership of map clicks.
+    stopSpawnAnalysisPainting();
+    m_spawnPlannerPreviousCursor = cursor();
+    m_spawnPlannerInspecting = true;
+    setCursor(Qt::CrossCursor);
+    emit spawnPlannerInspectingChanged();
+    emit contentUpdated();
+    update();
+}
+
+void MapView::stopSpawnPlannerInspection()
+{
+    if (!m_spawnPlannerInspecting) return;
+    m_spawnPlannerInspecting = false;
+    if (m_spawnPlannerPreviousCursor.shape() != Qt::ArrowCursor) setCursor(m_spawnPlannerPreviousCursor);
+    else unsetCursor();
+    emit spawnPlannerInspectingChanged();
+    emit contentUpdated();
+    update();
+}
+
+void MapView::setSpawnPlannerOverlay(const QVariantList &zones)
+{
+    QVector<SpawnPlannerOverlayZone> next;
+    next.reserve(zones.size());
+    for (const QVariant &value : zones) {
+        const QVariantMap row = value.toMap();
+        SpawnPlannerOverlayZone zone;
+        zone.key = row.value(QStringLiteral("key")).toString();
+        zone.color = QColor(row.value(QStringLiteral("color")).toString());
+        if (zone.key.isEmpty() || !zone.color.isValid()) continue;
+        const QVariantList areas = row.value(QStringLiteral("areas")).toList();
+        zone.areas.reserve(areas.size());
+        for (const QVariant &areaValue : areas) {
+            const QVariantMap area = areaValue.toMap();
+            SpawnPlannerOverlayArea bounds;
+            bounds.minX = area.value(QStringLiteral("minX")).toInt();
+            bounds.minY = area.value(QStringLiteral("minY")).toInt();
+            bounds.maxX = area.value(QStringLiteral("maxX")).toInt();
+            bounds.maxY = area.value(QStringLiteral("maxY")).toInt();
+            bounds.minZ = area.value(QStringLiteral("minZ")).toInt();
+            bounds.maxZ = area.value(QStringLiteral("maxZ")).toInt();
+            if (bounds.maxX < bounds.minX || bounds.maxY < bounds.minY
+                || bounds.maxZ < bounds.minZ) continue;
+            zone.areas.append(bounds);
+        }
+        if (!zone.areas.isEmpty()) next.append(std::move(zone));
+    }
+    m_spawnPlannerOverlay = std::move(next);
+    ++m_metadataOverlayVersion;
     emit contentUpdated();
     update();
 }

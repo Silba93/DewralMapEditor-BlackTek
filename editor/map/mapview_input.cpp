@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -318,6 +319,8 @@ void MapView::updateHoverText()
 void MapView::mousePressEvent(QMouseEvent *event)
 {
     forceActiveFocus();
+    if (event->button() == Qt::LeftButton) m_spawnPlannerConsumedLeftPress = false;
+    if (event->button() == Qt::RightButton) m_spawnPlannerConsumedRightPress = false;
     m_pointerMovePending = false;
     m_navigationController.lastMouse() = event->position();
 
@@ -335,6 +338,36 @@ void MapView::mousePressEvent(QMouseEvent *event)
         if (m_hoverX != -1) {
             m_hoverX = m_hoverY = -1;
             updateHoverText();
+        }
+        event->accept();
+        return;
+    }
+
+    if (m_spawnPlannerInspecting && event->button() == Qt::RightButton) {
+        m_spawnPlannerConsumedRightPress = true;
+        stopSpawnPlannerInspection();
+        event->accept();
+        return;
+    }
+    if (m_spawnPlannerInspecting && event->button() == Qt::LeftButton) {
+        const QPoint tile = tileAtScreen(event->position());
+        const SpawnPlannerOverlayZone *best = nullptr;
+        qint64 bestArea = std::numeric_limits<qint64>::max();
+        for (const SpawnPlannerOverlayZone &zone : m_spawnPlannerOverlay) {
+            for (const SpawnPlannerOverlayArea &area : zone.areas) {
+                if (m_navigationController.floor() < area.minZ || m_navigationController.floor() > area.maxZ
+                    || tile.x() < area.minX || tile.x() > area.maxX
+                    || tile.y() < area.minY || tile.y() > area.maxY) continue;
+                const qint64 areaSize = qint64(area.maxX - area.minX + 1)
+                                      * qint64(area.maxY - area.minY + 1)
+                                      * qint64(area.maxZ - area.minZ + 1);
+                if (!best || areaSize < bestArea) { best = &zone; bestArea = areaSize; }
+            }
+        }
+        m_spawnPlannerConsumedLeftPress = true;
+        if (best) {
+            const QString key = best->key;
+            emit spawnPlannerZoneInspected(key);
         }
         event->accept();
         return;
@@ -598,7 +631,9 @@ void MapView::mousePressEvent(QMouseEvent *event)
 
 void MapView::mouseDoubleClickEvent(QMouseEvent *event)
 {
-    if (m_spawnAnalysisPainting) {
+    if (m_spawnPlannerInspecting || m_spawnAnalysisPainting
+        || (event->button() == Qt::LeftButton && m_spawnPlannerConsumedLeftPress)
+        || (event->button() == Qt::RightButton && m_spawnPlannerConsumedRightPress)) {
         event->accept();
         return;
     }
@@ -800,6 +835,11 @@ void MapView::processPointerMove(const QPointF &pos, bool hoverOnly)
 
 void MapView::mouseReleaseEvent(QMouseEvent *event)
 {
+    if ((event->button() == Qt::LeftButton && m_spawnPlannerConsumedLeftPress)
+        || (event->button() == Qt::RightButton && m_spawnPlannerConsumedRightPress)) {
+        event->accept();
+        return;
+    }
     if (m_spawnAnalysisPainting && m_spawnAnalysisDrawing
         && (event->button() == Qt::LeftButton || event->button() == Qt::RightButton)) {
         processPointerMove(event->position(), false);
@@ -992,6 +1032,11 @@ void MapView::setTileSizeAt(int newSize, qreal px, qreal py)
 
 void MapView::keyPressEvent(QKeyEvent *event)
 {
+    if (m_spawnPlannerInspecting && event->key() == Qt::Key_Escape) {
+        stopSpawnPlannerInspection();
+        event->accept();
+        return;
+    }
     if (m_spawnAnalysisPainting && event->key() == Qt::Key_Escape) {
         stopSpawnAnalysisPainting();
         event->accept();

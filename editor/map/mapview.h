@@ -2,6 +2,7 @@
 #define MAPVIEW_H
 
 #include <QQuickItem>
+#include <QCursor>
 #include <QtQml/qqmlregistration.h>
 #include <QHash>
 #include <QSet>
@@ -142,6 +143,7 @@ class MapView : public QQuickItem
     Q_PROPERTY(int spawnAnalysisFootprintCount READ spawnAnalysisFootprintCount NOTIFY spawnAnalysisFootprintChanged)
     Q_PROPERTY(int spawnAnalysisFootprintFloorCount READ spawnAnalysisFootprintFloorCount NOTIFY spawnAnalysisFootprintChanged)
     Q_PROPERTY(bool spawnAnalysisFootprintVisible READ spawnAnalysisFootprintVisible NOTIFY spawnAnalysisFootprintVisibilityChanged)
+    Q_PROPERTY(bool spawnPlannerInspecting READ spawnPlannerInspecting NOTIFY spawnPlannerInspectingChanged)
 
     Q_PROPERTY(bool eraseMode READ eraseMode WRITE setEraseMode NOTIFY eraseModeChanged)
     Q_PROPERTY(bool pathBuilderActive READ pathBuilderActive NOTIFY pathBuilderChanged)
@@ -209,6 +211,10 @@ public:
     }
     Q_INVOKABLE QVariantMap findNumberedZones(int id = 0, bool selectionOnly = false) const;
     Q_INVOKABLE QVariantMap spawnPlannerZoneAt(int x, int y, int floor) const;
+    bool spawnPlannerInspecting() const { return m_spawnPlannerInspecting; }
+    Q_INVOKABLE void startSpawnPlannerInspection();
+    Q_INVOKABLE void stopSpawnPlannerInspection();
+    Q_INVOKABLE void setSpawnPlannerOverlay(const QVariantList &zones);
     void renderCollectNumberedZones(std::array<std::vector<float>, 8> &out,
                                     std::array<std::vector<float>, 8> *borders = nullptr) const;
     int activeZone() const { return static_cast<int>(m_editController.activeZone()); }
@@ -634,6 +640,8 @@ public:
                                             std::vector<float> &outPaintPreview) const;
     void renderCollectBlackTekPaintPreview(std::vector<float> &out) const;
     void renderCollectSpawnAnalysisFootprint(std::vector<float> &out) const;
+    void renderCollectSpawnPlannerOverlay(QVector<std::vector<float>> &out,
+                                          QVector<QColor> &colors) const;
     Q_INVOKABLE void setBlackTekZonePreview(const QString &sourceFile, const QString &name);
 
     bool renderRubberBandRect(double &x0, double &y0, double &x1, double &y1) const {
@@ -890,6 +898,8 @@ signals:
     void spawnAnalysisPaintingChanged();
     void spawnAnalysisFootprintChanged();
     void spawnAnalysisFootprintVisibilityChanged();
+    void spawnPlannerInspectingChanged();
+    void spawnPlannerZoneInspected(const QString &key);
     void eraseModeChanged();
     void clipboardChanged();
     void pastingChanged();
@@ -1260,6 +1270,13 @@ private:
     int m_spawnAnalysisLastX = 0;
     int m_spawnAnalysisLastY = 0;
     QSet<quint64> m_spawnAnalysisFootprint;
+    struct SpawnPlannerOverlayArea { int minX=0, minY=0, maxX=0, maxY=0, minZ=0, maxZ=0; };
+    struct SpawnPlannerOverlayZone { QString key; QColor color; QVector<SpawnPlannerOverlayArea> areas; };
+    QVector<SpawnPlannerOverlayZone> m_spawnPlannerOverlay;
+    bool m_spawnPlannerInspecting = false;
+    bool m_spawnPlannerConsumedLeftPress = false;
+    bool m_spawnPlannerConsumedRightPress = false;
+    QCursor m_spawnPlannerPreviousCursor;
     QString m_spawnAnalysisMapPath;
     QString m_blackTekZonePaintSource;
     QString m_blackTekZonePaintName;

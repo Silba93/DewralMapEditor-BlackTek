@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <map>
 
 namespace SpawnAnalysisRosters {
 namespace {
@@ -384,6 +385,87 @@ std::optional<qint64> Index::walkableTileCountForFootprint(
     if (!m_map || !m_items || !m_items->isLoaded())
         return std::nullopt;
     return walkableTilesAtPositions(*m_map, *m_items, footprintKeys);
+}
+
+std::optional<Roster> Index::combine(const QStringList &keys, QStringList *diagnostics) const
+{
+    QSet<QString> wanted;
+    for (const QString &key : keys) wanted.insert(key);
+    Roster combined;
+    combined.type = QStringLiteral("group");
+    combined.name = QStringLiteral("Spawn group");
+    combined.placementKnown = true;
+    combined.supportsSteadyRateProxy = true;
+    QVector<Area> areas;
+    for (const IndexedRoster &indexed : m_indexed) {
+        if (!wanted.contains(indexed.roster.key)) continue;
+        combined.name = combined.name == QLatin1String("Spawn group")
+            ? indexed.roster.name : combined.name;
+        combined.placementKnown &= indexed.roster.placementKnown;
+        combined.supportsSteadyRateProxy &= indexed.roster.supportsSteadyRateProxy;
+        areas += indexed.areas;
+        if (diagnostics) diagnostics->append(indexed.diagnostics);
+        for (const Monster &monster : indexed.roster.monsters) {
+            combined.monsters.append(monster);
+        }
+    }
+    // Count the union of the rectangular areas by sweeping x intervals per floor.
+    qint64 unionTiles = 0;
+    for (int z = 0; z <= 15; ++z) {
+        struct Event { int y1; int y2; int delta; };
+        std::map<int, QVector<Event>> events;
+        for (const Area &area : areas) {
+            if (z < area.minZ || z > area.maxZ) continue;
+            events[area.minX].append({area.minY, area.maxY, 1});
+            events[area.maxX + 1].append({area.minY, area.maxY, -1});
+        }
+        QVector<Event> active;
+        for (auto it = events.cbegin(); it != events.cend(); ++it) {
+            for (const Event &event : it->second) {
+                if (event.delta > 0) active.append(event);
+                else {
+                    for (int i = 0; i < active.size(); ++i) {
+                        if (active.at(i).y1 == event.y1 && active.at(i).y2 == event.y2) {
+                            active.removeAt(i); break;
+                        }
+                    }
+                }
+            }
+            auto next = std::next(it);
+            if (next == events.cend() || active.isEmpty()) continue;
+            QVector<QPair<int, int>> ys;
+            ys.reserve(active.size());
+            for (const Event &event : active) ys.append({event.y1, event.y2});
+            std::sort(ys.begin(), ys.end());
+            qint64 height = 0;
+            int low = ys.first().first, high = ys.first().second;
+            for (qsizetype i = 1; i < ys.size(); ++i) {
+                if (ys.at(i).first > high + 1) {
+                    height += qint64(high) - low + 1;
+                    low = ys.at(i).first; high = ys.at(i).second;
+                } else high = qMax(high, ys.at(i).second);
+            }
+            height += qint64(high) - low + 1;
+            unionTiles += (qint64(next->first) - it->first) * height;
+        }
+    }
+    combined.areaTileCount = static_cast<int>(qMin<qint64>(unionTiles, std::numeric_limits<int>::max()));
+
+    if (m_map && m_items && m_items->isLoaded()) {
+        QSet<quint64> considered;
+        for (const Area &area : areas) {
+            for (int z = area.minZ; z <= area.maxZ; ++z) {
+                m_map->forEachTileInRegion(area.minX, area.minY, area.maxX, area.maxY, z,
+                                           [&](const OtbmTile &tile) {
+                    const quint64 key = positionKey(tile.x, tile.y, tile.z);
+                    if (considered.contains(key)) return;
+                    considered.insert(key);
+                });
+            }
+        }
+        combined.walkableTileCount = walkableTilesAtPositions(*m_map, *m_items, considered);
+    }
+    return combined;
 }
 
 Result Index::collectFootprint(const QSet<quint64> &footprintKeys) const

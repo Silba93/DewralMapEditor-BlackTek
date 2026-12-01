@@ -23,7 +23,21 @@
       "label": "Supplies dropped",
       "type": "number",
       "summary": "sum",
+      "hourly": true,
+      "hourlyLabel": "Max supplies per hour",
       "sortable": true
+    },
+    {
+      "id": "suppliesPerArea",
+      "label": "Supplies per 100 walkable tiles",
+      "type": "number",
+      "sortable": true,
+      "derived": {
+        "op": "ratio",
+        "numerator": {"field": "supplies", "source": "total"},
+        "denominator": {"geometry": "walkableTiles"},
+        "scale": 100
+      }
     },
     {
       "id": "salvage",
@@ -42,7 +56,13 @@
         "crew": 2,
         "response": "Watch",
         "supplies": 0,
-        "salvage": [{"description": "Glass lens", "quantity": "1"}]
+        "salvage": [
+          {
+            "description": "Supply box",
+            "quantity": "1",
+            "children": [{"description": "Glass lens", "quantity": "1"}]
+          }
+        ]
       }
     },
     {

@@ -1041,6 +1041,40 @@ void MapView::renderCollectSpawnAnalysisFootprint(std::vector<float> &out) const
     }
 }
 
+void MapView::renderCollectSpawnPlannerOverlay(QVector<std::vector<float>> &out,
+                                               QVector<QColor> &colors) const
+{
+    colors.clear();
+    for (const SpawnPlannerOverlayZone &zone : m_spawnPlannerOverlay) {
+        if (!colors.contains(zone.color)) colors.append(zone.color);
+    }
+    out.resize(colors.size());
+    for (auto &instances : out) instances.clear();
+    const double ts = std::max(1, m_navigationController.tileSize());
+    constexpr int cacheMarginTiles = 16;
+    const int left = static_cast<int>(std::floor(m_navigationController.originX())) - cacheMarginTiles;
+    const int top = static_cast<int>(std::floor(m_navigationController.originY())) - cacheMarginTiles;
+    const int right = static_cast<int>(std::ceil(m_navigationController.originX() + width() / ts)) + cacheMarginTiles;
+    const int bottom = static_cast<int>(std::ceil(m_navigationController.originY() + height() / ts)) + cacheMarginTiles;
+    for (const SpawnPlannerOverlayZone &zone : m_spawnPlannerOverlay) {
+        const int slot = colors.indexOf(zone.color);
+        auto &instances = out[slot];
+        for (const SpawnPlannerOverlayArea &area : zone.areas) {
+            if (m_navigationController.floor() < area.minZ || m_navigationController.floor() > area.maxZ)
+                continue;
+            const int x0 = std::max(left, area.minX);
+            const int y0 = std::max(top, area.minY);
+            const int x1 = std::min(right, area.maxX);
+            const int y1 = std::min(bottom, area.maxY);
+            if (x1 < x0 || y1 < y0) continue;
+            instances.insert(instances.end(), {static_cast<float>(x0 * kSprite),
+                static_cast<float>(y0 * kSprite),
+                static_cast<float>((x1 - x0 + 1) * kSprite),
+                static_cast<float>((y1 - y0 + 1) * kSprite)});
+        }
+    }
+}
+
 void MapView::renderCollectZoneMarkInstances(std::vector<float> &outHouse,
                                          std::vector<float> &outSelectedHouse,
                                          std::vector<float> &outPz,
