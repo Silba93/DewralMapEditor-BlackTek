@@ -22,6 +22,12 @@ DmeDialog {
     readonly property var report: planner.scope || ({})
     readonly property bool hasReport: !!report.name
     readonly property var monsters: report.monsters || []
+    readonly property var creatureNames: Array.from(new Set(monsters.map(monster => monster.name)))
+    property list<string> hiddenCreatures: []
+    readonly property var visibleMonsters: hiddenCreatures.length
+        ? monsters.filter(monster => !hiddenCreatures.includes(monster.name)) : monsters
+    readonly property bool creaturesFiltered: visibleMonsters.length < monsters.length
+    readonly property string creatureFilterScope: areaSelected ? "area" : "zone:" + planner.selectedZoneId
     readonly property color panelColor: Colors.c("popup")
     readonly property bool mapIncomplete: (planner.mapDiagnostics || []).length > 0
     readonly property var fields: planner.fields || []
@@ -179,6 +185,12 @@ DmeDialog {
 
     function openPlanner() {
         open();
+    }
+    function setCreatureVisible(name, visible) {
+        hiddenCreatures = visible ? hiddenCreatures.filter(hidden => hidden !== name)
+                                 : Array.from(hiddenCreatures).concat(name);
+        if (!visible && expandedMonster === name)
+            expandedMonster = "";
     }
     function openForZone(zone) {
         if (!zone || !zone.key)
@@ -373,10 +385,12 @@ DmeDialog {
         updateZoneFilter();
     }
     onClosed: {
+        hiddenCreatures = [];
         mapView.setBlackTekZonePreview("", "");
         planner.close();
         mapPeek = false;
     }
+    onCreatureFilterScopeChanged: hiddenCreatures = []
     onZoneFilterChanged: updateZoneFilter()
     onZoneSortChanged: updateZoneFilter()
     onFieldsChanged: {
@@ -680,6 +694,90 @@ DmeDialog {
                                 onClicked: dialog.mapView.clearSpawnAnalysisFootprint()
                             }
                             DmeButton {
+                                id: creatureFilterButton
+                                objectName: "spawnCreatureFilter"
+                                visible: dialog.creatureNames.length > 1 || dialog.creaturesFiltered
+                                text: "Filter creatures"
+                                checked: dialog.creaturesFiltered
+                                activeFocusOnTab: true
+                                Keys.onSpacePressed: creatureFilterPopup.open()
+                                Keys.onReturnPressed: creatureFilterPopup.open()
+                                onClicked: creatureFilterPopup.open()
+                                Popup {
+                                    id: creatureFilterPopup
+                                    objectName: "spawnCreatureFilterPopup"
+                                    parent: creatureFilterButton
+                                    y: creatureFilterButton.height
+                                    width: Math.min(320, dialog.availableWidth)
+                                    padding: 8
+                                    margins: 8
+                                    focus: true
+                                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                                    background: Panel {
+                                        color: Qt.rgba(dialog.panelColor.r, dialog.panelColor.g, dialog.panelColor.b, 1)
+                                    }
+                                    contentItem: ColumnLayout {
+                                        spacing: 6
+                                        ScrollView {
+                                            id: creatureFilterScroll
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: Math.min(creatureChoices.implicitHeight, 240,
+                                                Math.max(60, dialog.availableHeight - 58))
+                                            contentWidth: availableWidth
+                                            clip: true
+                                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                                            ColumnLayout {
+                                                id: creatureChoices
+                                                width: creatureFilterScroll.availableWidth
+                                                spacing: 0
+                                                Repeater {
+                                                    model: dialog.creatureNames
+                                                    delegate: CheckDelegate {
+                                                        id: creatureChoice
+                                                        required property string modelData
+                                                        required property int index
+                                                        objectName: "spawnCreatureFilterOption" + index
+                                                        Layout.fillWidth: true
+                                                        padding: 6
+                                                        text: modelData
+                                                        checked: !dialog.hiddenCreatures.includes(modelData)
+                                                        onToggled: dialog.setCreatureVisible(modelData, checked)
+                                                        contentItem: Caption {
+                                                            rightPadding: creatureChoice.indicator.width + creatureChoice.spacing
+                                                            text: creatureChoice.text
+                                                            color: Colors.c("heading")
+                                                            wrapMode: Text.Wrap
+                                                        }
+                                                        background: Rectangle {
+                                                            color: creatureChoice.hovered || creatureChoice.activeFocus
+                                                                   ? Colors.c("hover") : "transparent"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            DmeButton {
+                                                objectName: "spawnCreatureFilterReset"
+                                                text: "Show all"
+                                                enabled: dialog.creaturesFiltered
+                                                onClicked: dialog.hiddenCreatures = []
+                                            }
+                                            Item { Layout.fillWidth: true }
+                                            DmeButton {
+                                                objectName: "spawnCreatureFilterDone"
+                                                text: "Done"
+                                                activeFocusOnTab: true
+                                                Keys.onReturnPressed: creatureFilterPopup.close()
+                                                Keys.onSpacePressed: creatureFilterPopup.close()
+                                                onClicked: creatureFilterPopup.close()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            DmeButton {
                                 visible: dialog.hasReport || dialog.mapIncomplete
                                 text: dialog.showDetails ? "Hide details" : "Details"
                                 checked: dialog.showDetails
@@ -704,6 +802,12 @@ DmeDialog {
                             wrapMode: Text.WordWrap
                             visible: dialog.mapIncomplete
                             text: "Some zones could not be read."
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            visible: dialog.creaturesFiltered
+                            text: "Summary and totals include all creatures in this area."
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
@@ -800,16 +904,18 @@ DmeDialog {
                             }
                             Heading {
                                 visible: dialog.hasReport
-                                text: "Creatures (" + dialog.monsters.length + ")"
+                                text: dialog.creaturesFiltered
+                                    ? "Creatures (" + dialog.visibleMonsters.length + " of " + dialog.monsters.length + ")"
+                                    : "Creatures (" + dialog.monsters.length + ")"
                             }
                             Caption {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
-                                visible: dialog.hasReport && !dialog.monsters.length
-                                text: "No spawns found here."
+                                visible: dialog.hasReport && !dialog.visibleMonsters.length
+                                text: dialog.creaturesFiltered ? "All creatures are hidden." : "No spawns found here."
                             }
                             Repeater {
-                                model: dialog.monsters
+                                model: dialog.visibleMonsters
                                 delegate: Panel {
                                     id: monster
                                     required property var modelData

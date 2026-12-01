@@ -248,6 +248,64 @@ Item {
             compare(dialog.filteredZones[0].key, "blacktek:cave")
         }
 
+        function test_hidesCreatureTypesInMixedSpawn_data() {
+            return [
+                {tag: "fluent", theme: "fluent-dark", width: 956},
+                {tag: "narrow_tibia", theme: "tibia-ui", width: 620}
+            ]
+        }
+
+        function test_hidesCreatureTypesInMixedSpawn(data) {
+            Backend.uiTheme.style = data.theme
+            dialog.width = data.width
+            Backend.spawnPlanner.scope = Object.assign({}, Backend.spawnPlanner.scope, {
+                monsters: [{name: "Hero", expectedCount: 8}, {name: "Hunter", expectedCount: 2}]
+            })
+            dialog.openForZone(Backend.spawnPlanner.zones[0])
+            tryVerify(() => dialog.opened)
+            const filter = findChild(dialog.contentItem, "spawnCreatureFilter")
+            const popup = findChild(dialog.contentItem, "spawnCreatureFilterPopup")
+            const hero = findChild(popup.contentItem, "spawnCreatureFilterOption0")
+            const hunter = findChild(popup.contentItem, "spawnCreatureFilterOption1")
+            const reset = findChild(popup.contentItem, "spawnCreatureFilterReset")
+            const done = findChild(popup.contentItem, "spawnCreatureFilterDone")
+            verify(filter.visible)
+            verify(waitForRendering(filter))
+
+            mouseClick(filter)
+            tryVerify(() => popup.opened)
+            verify(waitForRendering(hero))
+            mouseClick(hero)
+            verify(popup.opened)
+            compare(dialog.visibleMonsters.map(monster => monster.name), ["Hunter"])
+            compare(findChild(dialog.contentItem, "spawnMonsterName").text, "Hunter")
+            compare(dialog.report.fields.power, 14)
+
+            hunter.forceActiveFocus()
+            tryVerify(() => hunter.activeFocus)
+            keyClick(Qt.Key_Space)
+            verify(popup.opened)
+            compare(dialog.visibleMonsters.length, 0)
+
+            mouseClick(reset)
+            verify(popup.opened)
+            compare(dialog.visibleMonsters.length, 2)
+            verify(hero.checked && hunter.checked)
+            mouseClick(done)
+            tryCompare(popup, "opened", false)
+
+            filter.forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            tryVerify(() => popup.opened)
+            keyClick(Qt.Key_Escape)
+            tryCompare(popup, "opened", false)
+            verify(dialog.opened)
+
+            dialog.setCreatureVisible("Hunter", false)
+            dialog.selectZone(Backend.spawnPlanner.zones[1])
+            compare(dialog.hiddenCreatures.length, 0)
+        }
+
         function test_categoryExplainsComparisonWhenAvailable() {
             dialog.openPlanner()
             tryVerify(() => dialog.opened)
