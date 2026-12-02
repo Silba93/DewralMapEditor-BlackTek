@@ -112,31 +112,33 @@ void appendBlackTekIndex(Result &zones, QVector<IndexedRoster> &indexedRosters,
         roster.supportsSteadyRateProxy = zone.spawnType == QLatin1String("monster")
             && zone.policy == QLatin1String("fixed");
 
-        if (zone.playerRelative) {
-            if (zone.hasRange) {
-                indexed.areas.append(rangeArea(zone));
-            } else {
-                for (const BlackTekZone::Position3D &position : zone.worldPositions)
-                    indexed.areas.append(pointArea(position));
-            }
-            indexed.diagnostics.append(
-                QStringLiteral("Where creatures appear in %1 depends on the player's location.")
-                    .arg(zone.name));
-        } else if (zone.hasRange) {
-            roster.areaTileCount = areaTileCount(rangeArea(zone));
-            if (items && items->isLoaded())
-                roster.walkableTileCount = walkableTilesInArea(map, *items, rangeArea(zone));
-            roster.anchor = {zone.rangeStart.x, zone.rangeStart.y, zone.rangeStart.z};
-            roster.hasAnchor = true;
+        const bool usesRange = zone.hasRange && zone.worldPositions.isEmpty();
+        QSet<quint64> uniquePositions;
+        if (usesRange) {
+            indexed.areas.append(rangeArea(zone));
         } else {
-            QSet<quint64> uniquePositions;
-            for (const BlackTekZone::Position3D &position : zone.worldPositions) {
+            for (const auto &position : zone.worldPositions) {
                 const quint64 key = positionKey(position.x, position.y, position.z);
                 if (uniquePositions.contains(key))
                     continue;
                 uniquePositions.insert(key);
-                ++roster.areaTileCount;
+                indexed.areas.append(pointArea(position));
             }
+        }
+
+        if (zone.playerRelative) {
+            indexed.diagnostics.append(
+                QStringLiteral("Where creatures appear in %1 depends on the player's location.")
+                    .arg(zone.name));
+        } else if (usesRange) {
+            const Area &area = indexed.areas.constFirst();
+            roster.areaTileCount = areaTileCount(area);
+            if (items && items->isLoaded())
+                roster.walkableTileCount = walkableTilesInArea(map, *items, area);
+            roster.anchor = {zone.rangeStart.x, zone.rangeStart.y, zone.rangeStart.z};
+            roster.hasAnchor = true;
+        } else {
+            roster.areaTileCount = uniquePositions.size();
             if (items && items->isLoaded())
                 roster.walkableTileCount = walkableTilesAtPositions(map, *items, uniquePositions);
             if (!zone.worldPositions.isEmpty()) {

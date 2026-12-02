@@ -9,6 +9,8 @@ Item {
     required property var mapView
     property var blackTekReader: null
     property bool clickBlackTekLabelsToPaint: true
+    property string paintingSourceFile: ""
+    property string paintingZoneName: ""
     signal blackTekPaintRequested(string sourceFile, string name)
     property int blackTekRevision: 0
     readonly property bool showBlackTekLabels: !!blackTekReader?.blackTekSpawnMode
@@ -87,6 +89,8 @@ Item {
                 anchors.fill: parent
                 enabled: root.clickBlackTekLabelsToPaint && label.blackTek
                     && !!label.modelData.sourceFile && !!label.modelData.zoneName
+                    && (label.modelData.sourceFile !== root.paintingSourceFile
+                        || label.modelData.zoneName !== root.paintingZoneName)
                 acceptedButtons: Qt.LeftButton
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.blackTekPaintRequested(

@@ -930,6 +930,7 @@ bool MapView::startBlackTekZonePainting(const QString &sourceFile, const QString
         || m_blackTekZonePaintActive) return false;
     const QVariantMap geometry = m_otbm->blackTekZoneGeometry(sourceFile, name);
     if (geometry.isEmpty()) return false;
+    setEraseMode(false);
     m_blackTekZonePaintSource = sourceFile;
     m_blackTekZonePaintName = name;
     m_blackTekZonePaintOptions.clear();

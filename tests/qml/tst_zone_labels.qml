@@ -3,6 +3,12 @@ import QtTest
 import "../../editor/qml/components" as Components
 Item {
     width: 320; height: 320
+    MouseArea {
+        id: mapInput
+        anchors.fill: parent
+        property int strokeStarts: 0
+        onPressed: strokeStarts++
+    }
     QtObject {
         id: map
         property real ox: 100
@@ -117,6 +123,14 @@ Item {
             compare(paintRequests.count, 1);
             compare(paintRequests.signalArguments[0][0], "world-zones/forest.toml");
             compare(paintRequests.signalArguments[0][1], "Forest");
+            const earlierStrokes = mapInput.strokeStarts;
+            labels.paintingSourceFile = "world-zones/forest.toml";
+            labels.paintingZoneName = "Forest";
+            mouseClick(label);
+            compare(paintRequests.count, 1);
+            compare(mapInput.strokeStarts, earlierStrokes + 1, "The active label must pass strokes through to the map");
+            labels.paintingSourceFile = "";
+            labels.paintingZoneName = "";
             labels.clickBlackTekLabelsToPaint = false;
             mouseClick(label);
             compare(paintRequests.count, 1);

@@ -5334,7 +5334,7 @@ QVariantMap OtbmReader::blackTekZoneAt(int x, int y, int floor) const
                 });
             if (contains) area = zone.worldPositions.size();
         }
-        if (zone.hasRange && floor >= std::min(zone.rangeStart.z, zone.rangeEnd.z)
+        else if (zone.hasRange && floor >= std::min(zone.rangeStart.z, zone.rangeEnd.z)
             && floor <= std::max(zone.rangeStart.z, zone.rangeEnd.z)
             && x >= zone.minX && x <= zone.maxX && y >= zone.minY && y <= zone.maxY) {
             contains = true;
@@ -5876,15 +5876,57 @@ QString OtbmReader::paintBlackTekZonePositions(const QString &sourceFile, const 
         [&](const BlackTekZone &zone) { return zone.sourceFile == sourceFile && zone.name == name; });
     if (zoneIt == m_blackTekZoneData.zones.cend())
         return QStringLiteral("The selected zone is no longer available.");
-    if (zoneIt->hasRange && zoneIt->worldPositions.isEmpty())
-        return QStringLiteral("Edit this zone’s rectangular range in Advanced settings.");
-
     using Position = BlackTekZone::Position3D;
     const auto key = [](const Position &position) {
         return QStringLiteral("%1:%2:%3").arg(position.x).arg(position.y).arg(position.z);
     };
+    const bool materializeRange = zoneIt->hasRange && zoneIt->worldPositions.isEmpty();
+    const auto inRange = [&](const Position &position) {
+        return position.x >= zoneIt->minX && position.x <= zoneIt->maxX
+            && position.y >= zoneIt->minY && position.y <= zoneIt->maxY
+            && position.z >= std::min(zoneIt->rangeStart.z, zoneIt->rangeEnd.z)
+            && position.z <= std::max(zoneIt->rangeStart.z, zoneIt->rangeEnd.z);
+    };
+    bool changesGeometry = false;
+    if (materializeRange) {
+        for (const QVariant &value : positions) {
+            const QVariantMap entry = value.toMap();
+            const Position position{entry.value(QStringLiteral("x")).toInt(),
+                                    entry.value(QStringLiteral("y")).toInt(),
+                                    entry.value(QStringLiteral("z")).toInt()};
+            if (position.x < 0 || position.x > 65535 || position.y < 0 || position.y > 65535
+                || position.z < 0 || position.z > 15)
+                continue;
+            const bool alreadyPresent = inRange(position);
+            if (erase ? alreadyPresent : !alreadyPresent) {
+                changesGeometry = true;
+                break;
+            }
+        }
+    }
+    if (materializeRange && !changesGeometry) return {};
+
     QMap<QString, Position> points;
-    for (const auto &position : zoneIt->worldPositions) points.insert(key(position), position);
+    if (materializeRange) {
+        const qint64 width = static_cast<qint64>(zoneIt->maxX) - zoneIt->minX + 1;
+        const qint64 height = static_cast<qint64>(zoneIt->maxY) - zoneIt->minY + 1;
+        const qint64 floors = std::abs(zoneIt->rangeStart.z - zoneIt->rangeEnd.z) + 1;
+        constexpr qint64 maximumMaterializedTiles = 100000;
+        if (width <= 0 || height <= 0 || floors <= 0
+            || width * height > maximumMaterializedTiles / floors)
+            return QStringLiteral("This range is too large to paint as individual tiles (limit: 100,000). Reduce the range in Advanced settings first.");
+        for (int z = std::min(zoneIt->rangeStart.z, zoneIt->rangeEnd.z);
+             z <= std::max(zoneIt->rangeStart.z, zoneIt->rangeEnd.z); ++z) {
+            for (int y = zoneIt->minY; y <= zoneIt->maxY; ++y) {
+                for (int x = zoneIt->minX; x <= zoneIt->maxX; ++x) {
+                    const Position position{x, y, z};
+                    points.insert(key(position), position);
+                }
+            }
+        }
+    } else {
+        for (const auto &position : zoneIt->worldPositions) points.insert(key(position), position);
+    }
     for (const QVariant &value : positions) {
         const QVariantMap entry = value.toMap();
         Position position{entry.value(QStringLiteral("x")).toInt(),
@@ -5928,10 +5970,13 @@ QString OtbmReader::paintBlackTekZonePositions(const QString &sourceFile, const 
         const bool originChanged = newOrigin.x != oldOrigin.x || newOrigin.y != oldOrigin.y || newOrigin.z != oldOrigin.z;
         for (const auto &creature : zoneIt->creatures) {
             const Position tile = creature.hasPosition ? creature.position : oldOrigin;
-            if (erase && !points.contains(key(tile))
-                && std::any_of(zoneIt->worldPositions.cbegin(), zoneIt->worldPositions.cend(),
-                    [&](const Position &point) { return point.x == tile.x && point.y == tile.y && point.z == tile.z; }))
-                return QStringLiteral("Move the creature before erasing its spawn tile.");
+            if (erase && !points.contains(key(tile))) {
+                const bool originallyCovered = materializeRange ? inRange(tile)
+                    : std::any_of(zoneIt->worldPositions.cbegin(), zoneIt->worldPositions.cend(),
+                        [&](const Position &point) { return point.x == tile.x && point.y == tile.y && point.z == tile.z; });
+                if (originallyCovered)
+                    return QStringLiteral("Move the creature before erasing its spawn tile.");
+            }
             if (!originChanged) continue;
 
             const int x = tile.x - newOrigin.x, y = tile.y - newOrigin.y, z = tile.z - newOrigin.z;

@@ -962,7 +962,7 @@ void MapView::renderCollectBlackTekZoneInstances(
 
     for (const BlackTekZone &zone : m_blackTekOverlayZones) {
         const bool selected = selectedZone >= 0 && &zone == &m_blackTekOverlayZones[selectedZone];
-        if (zone.hasRange && (selected || zone.worldPositions.isEmpty())
+        if (zone.hasRange && zone.worldPositions.isEmpty()
             && floor >= std::min(zone.rangeStart.z, zone.rangeEnd.z)
             && floor <= std::max(zone.rangeStart.z, zone.rangeEnd.z)) {
             const int x0 = std::min(zone.rangeStart.x, zone.rangeEnd.x);

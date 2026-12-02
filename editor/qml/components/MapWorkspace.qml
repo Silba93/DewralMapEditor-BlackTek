@@ -12,11 +12,27 @@ Item {
     function showBlackTekZone(path, name) {
         mapView.setBlackTekZonePreview(path, name)
     }
+    function openCompactBlackTekZoneEditor(sourceFile, name) {
+        if (!sourceFile || !name || !workspace.blackTekZonesAvailable)
+            return
+        if (mapView.blackTekZonePaintActive) {
+            if (workspace.labelPaintSource === sourceFile && workspace.labelPaintZone === name)
+                return
+            mapView.stopBlackTekZonePainting()
+        }
+        if (mapView.startBlackTekZonePainting(sourceFile, name)) {
+            workspace.showBlackTekZone(sourceFile, name)
+            workspace.labelPaintZone = name
+            workspace.labelPaintSource = sourceFile
+        }
+    }
     readonly property bool tibiaUi: Backend.uiTheme.style === "tibia-ui"
     required property var app
     required property var settings
     required property var propertiesDialog
     property var blackTekZonesDialog
+    readonly property bool blackTekZonesAvailable: !!blackTekZonesDialog && !!mapView.otbm?.loaded
+        && !!mapView.otbm?.blackTekSpawnMode
     property var spawnPlannerDialog
     property string labelPaintSource: ""
     property string labelPaintZone: ""
@@ -207,6 +223,7 @@ Item {
         readonly property bool clipboardHasPosition: clipboardDestination.valid === true
 
         property var brushOptions: ({})
+        property var contextBlackTekZone: ({})
         property var contextSpawnZone: ({})
         property var ctx: ({
                 singleTile: false,
@@ -256,6 +273,8 @@ Item {
             }
             onContextMenuRequested: (x, y) => {
                 mapArea.ctx = mapView.contextInfo();
+                mapArea.contextBlackTekZone = workspace.blackTekZonesAvailable
+                    ? mapView.otbm.blackTekZoneAt(mapArea.ctx.x, mapArea.ctx.y, mapArea.ctx.z) : ({});
                 mapArea.contextSpawnZone = workspace.spawnPlannerDialog
                     ? mapView.spawnPlannerZoneAt(mapArea.ctx.x, mapArea.ctx.y, mapArea.ctx.z) : ({});
                 if (mapArea.ctx.teleport === true)
@@ -317,18 +336,9 @@ Item {
             mapView: workspace.mapView
             blackTekReader: mapView.otbm
             clickBlackTekLabelsToPaint: workspace.settings.clickBlackTekZoneLabelsToPaint !== false
-            onBlackTekPaintRequested: (sourceFile, name) => {
-                if (mapView.blackTekZonePaintActive) {
-                    if (workspace.labelPaintSource === sourceFile && workspace.labelPaintZone === name)
-                        return
-                    mapView.stopBlackTekZonePainting()
-                }
-                if (mapView.startBlackTekZonePainting(sourceFile, name)) {
-                    workspace.showBlackTekZone(sourceFile, name)
-                    workspace.labelPaintZone = name
-                    workspace.labelPaintSource = sourceFile
-                }
-            }
+            paintingSourceFile: workspace.labelPaintSource
+            paintingZoneName: workspace.labelPaintZone
+            onBlackTekPaintRequested: (sourceFile, name) => workspace.openCompactBlackTekZoneEditor(sourceFile, name)
         }
 
         MapOverlay {
@@ -380,15 +390,27 @@ Item {
             objectName: "mapContextMenu"
             DmeMenuItem {
                 text: "Create zone from selection…"
-                visible: !!workspace.blackTekZonesDialog && !!Backend.otbmReader.blackTekSpawnMode
+                visible: workspace.blackTekZonesAvailable
                 enabled: mapView.selectionCount > 0
                 onTriggered: workspace.blackTekZonesDialog.openForCreation()
             }
             DmeMenuItem {
+                objectName: "editBlackTekZone"
                 text: "Edit zone"
-                visible: !!workspace.blackTekZonesDialog && !!Backend.otbmReader.blackTekSpawnMode
-                    && !!Backend.otbmReader.blackTekZoneAt(mapArea.ctx.x, mapArea.ctx.y, mapArea.ctx.z).name
-                onTriggered: workspace.blackTekZonesDialog.openForZoneAt(mapArea.ctx.x, mapArea.ctx.y, mapArea.ctx.z)
+                visible: workspace.blackTekZonesAvailable && !!mapArea.contextBlackTekZone.name
+                onTriggered: workspace.openCompactBlackTekZoneEditor(
+                    mapArea.contextBlackTekZone.sourceFile, mapArea.contextBlackTekZone.name)
+            }
+            DmeMenuItem {
+                objectName: "openBlackTekZones"
+                text: "BlackTek Zones…"
+                visible: workspace.blackTekZonesAvailable
+                onTriggered: {
+                    if (mapArea.contextBlackTekZone.name)
+                        workspace.blackTekZonesDialog.openForZoneAt(mapArea.ctx.x, mapArea.ctx.y, mapArea.ctx.z)
+                    else
+                        workspace.blackTekZonesDialog.open()
+                }
             }
             DmeMenuItem {
                 objectName: "openSpawnInPlanner"

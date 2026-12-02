@@ -848,8 +848,9 @@ DmeDialog {
                                     onClicked: dialog.showOnMap()
                                 }
                                 DmeButton {
+                                    objectName: "blackTekPaintZoneTiles"
                                     text: "Paint zone tiles"
-                                    visible: (dialog.zoneGeometry.tiles || []).length > 0
+                                    visible: !!dialog.zoneGeometry.hasRange || (dialog.zoneGeometry.tiles || []).length > 0
                                     enabled: !dialog.hasDraft
                                     onClicked: dialog.beginPaintingSelectedZone()
                                 }

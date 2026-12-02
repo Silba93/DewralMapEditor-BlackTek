@@ -25,7 +25,8 @@ Rectangle {
     readonly property var parameters: {
         const type = zoneType
         const rangeKeys = splitRange ? ["range.start", "range.end"] : ["range"]
-        const keys = rangeOnly ? rangeKeys.concat(["positions"]) : ["positions"].concat(rangeKeys)
+        const keys = (rangeOnly || splitRange || fields.range)
+            ? rangeKeys.concat(["positions"]) : ["positions"].concat(rangeKeys)
         if (type === "monster" || type === "npc" || type === "boss") {
             keys.push("policy", "trigger", "cooldown", "weekdays", "passive", "forced",
                       "rebootable", "resumable", "degradable", "timed")
@@ -107,6 +108,12 @@ Rectangle {
                 font.family: Colors.family()
                 font.bold: true
             }
+            Label {
+                Layout.fillWidth: true
+                text: "Drag on the map to add tiles. Hold Ctrl while dragging to erase."
+                color: Colors.c("muted")
+                wrapMode: Text.Wrap
+            }
             RowLayout {
                 ComboBox {
                     id: typeSelector
@@ -144,12 +151,6 @@ Rectangle {
                             panel.zoneEditor.updatedWorldFlags(panel.flags, modelData.key, !checked)))
                     }
                 }
-            }
-            Label {
-                Layout.fillWidth: true
-                visible: panel.rangeOnly
-                wrapMode: Text.WordWrap
-                text: "Edit a range-only zone with the range parameter."
             }
             Label { text: "Parameter" }
             ComboBox {

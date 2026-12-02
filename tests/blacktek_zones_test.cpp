@@ -215,5 +215,36 @@ int main(int argc, char **argv)
                && spawns.front().toMap().value("x").toInt() == 101
                && expanded.value("flags").toList().contains(QStringLiteral("nopvp")),
                "Zone painting must preserve the original spawn tile and zone rules")) return 1;
+    const QString rangeZone = QStringLiteral(
+        "[RangePaint]\nrange = { start = \"200:200:6\", end = \"201:201:8\" }\n"
+        "spawn_type = \"monster\"\npolicy = \"fixed\"\n"
+        "monsters = [{ name = \"Wolf\", position = \"1:1:1\" }]\n");
+    if (!check(reopened.editBlackTekZoneFile(newZonesPath, reopened.blackTekZoneFileText(newZonesPath) + rangeZone).isEmpty()
+               && reopened.blackTekZoneAt(200, 200, 6).value("name").toString() == QStringLiteral("RangePaint"),
+               "A multi-floor range must remain visible before painting")) return 1;
+    const QString rangeOriginalText = reopened.blackTekZoneFileText(newZonesPath);
+    if (!check(reopened.paintBlackTekZonePositions(newZonesPath, "RangePaint",
+                   QVariantList{QVariantMap{{"x", 200}, {"y", 200}, {"z", 6}}}, false).isEmpty()
+               && reopened.blackTekZoneFileText(newZonesPath) == rangeOriginalText,
+               "Painting an already covered range tile must not materialize or rewrite the range")) return 1;
+    if (!check(reopened.paintBlackTekZonePositions(newZonesPath, "RangePaint",
+                   QVariantList{QVariantMap{{"x", 202}, {"y", 200}, {"z", 7}}}, false).isEmpty(),
+               "Painting must expand a range-only zone into editable positions")) return 1;
+    const auto rangeExpanded = reopened.blackTekZoneGeometry(newZonesPath, "RangePaint");
+    const auto rangeSpawns = rangeExpanded.value("spawns").toList();
+    if (!check(rangeExpanded.value("hasRange").toBool() && rangeExpanded.value("tiles").toList().size() == 13
+               && rangeSpawns.size() == 1 && rangeSpawns.front().toMap().value("x").toInt() == 201
+               && reopened.blackTekZoneAt(201, 201, 8).value("name").toString() == QStringLiteral("RangePaint")
+               && reopened.blackTekZoneAt(202, 200, 7).value("name").toString() == QStringLiteral("RangePaint"),
+               "Expansion must preserve every original floor tile, the painted tile, and creature positions")) return 1;
+    if (!check(reopened.paintBlackTekZonePositions(newZonesPath, "RangePaint",
+                   QVariantList{QVariantMap{{"x", 200}, {"y", 200}, {"z", 6}}}, true).isEmpty()
+               && reopened.blackTekZoneAt(200, 200, 6).isEmpty(),
+               "Erased range tiles must stay outside explicit zone coverage")) return 1;
+    if (!check(reopened.undo() && reopened.blackTekZoneAt(200, 200, 6).value("name").toString() == QStringLiteral("RangePaint")
+               && reopened.undo() && reopened.blackTekZoneSettings(newZonesPath, "RangePaint").value("rangeOnly").toBool()
+               && reopened.blackTekZoneFileText(newZonesPath) == rangeOriginalText,
+               "Undo must restore painted range edits and the original range-only zone")) return 1;
+
     return 0;
 }

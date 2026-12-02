@@ -22,7 +22,8 @@ Item {
         function blackTekZoneAt(x, y, z) { return blackTekZoneEntries.find(entry => entry.z === z) || ({}) }
         function blackTekZoneGeometry(path, name) {
             const entry = blackTekZoneEntries.find(row => row.sourceFile === path && row.name === name)
-            return entry ? {type: entry.type, flags: ["protection"], tiles: [1], creatures: []} : ({})
+            return entry ? {type: entry.type, flags: ["protection"], hasRange: name === "Harbour",
+                            tiles: name === "Harbour" ? [] : [1], creatures: []} : ({})
         }
     }
 
@@ -32,9 +33,15 @@ Item {
         property bool blackTekZonePaintActive: false
         property var centeredAt: null
         property var newZone: null
+        property var paintTarget: null
         function centerOnTile(x, y, z) { centeredAt = [x, y, z] }
         function startBlackTekZoneTypePainting(options) {
             newZone = options
+            blackTekZonePaintActive = true
+            return true
+        }
+        function startBlackTekZonePainting(path, name) {
+            paintTarget = [path, name]
             blackTekZonePaintActive = true
             return true
         }
@@ -54,6 +61,7 @@ Item {
         function init() {
             mockMapView.centeredAt = null
             mockMapView.newZone = null
+            mockMapView.paintTarget = null
             mockMapView.blackTekZonePaintActive = false
             dialog = createTemporaryObject(editor, root)
             verify(dialog)
@@ -116,6 +124,17 @@ Item {
             tryVerify(() => !dialog.visible)
             verify(mockMapView.blackTekZonePaintActive)
             compare(mockMapView.newZone.type, "npc")
+        }
+
+        function test_rangeZoneCanOpenTilePainter() {
+            verify(dialog.openForZoneAt(11, 12, 6))
+            tryVerify(() => dialog.opened)
+            const paint = findChild(dialog.contentItem, "blackTekPaintZoneTiles")
+            verify(paint.visible && paint.enabled)
+            paint.clicked()
+            compare(mockMapView.paintTarget, ["floor-6.toml", "Harbour"])
+            verify(mockMapView.blackTekZonePaintActive)
+            tryVerify(() => !dialog.visible)
         }
 
         function test_newWorldRulesStayExclusive() {

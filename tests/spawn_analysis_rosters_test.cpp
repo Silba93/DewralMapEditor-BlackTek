@@ -208,5 +208,13 @@ flags = ["protection"]
                SpawnAnalysisRosters::positionKey(101, 100, 7),
                SpawnAnalysisRosters::positionKey(100, 101, 8)
            }) == 0, "Exclude selected blocked tiles and tiles without ground");
+
+    expect(map.paintBlackTekZonePositions(zonePath, QStringLiteral("AcrossFloors"),
+               {QVariantMap{{"x", 104}, {"y", 104}, {"z", 9}}}, false).isEmpty(),
+           "Extend the range-based spawn onto a new floor");
+    const SpawnAnalysisRosters::Index expandedIndex(map, &items);
+    const auto expandedGroup = expandedIndex.combine({fixed->key, shared->key});
+    expect(expandedGroup && expandedGroup->areaTileCount == 9 && expandedGroup->walkableTileCount == 2,
+           "Use the painted footprint for the group while preserving the original range tiles");
     return EXIT_SUCCESS;
 }
