@@ -591,6 +591,11 @@ void MapView::mousePressEvent(QMouseEvent *event)
                 && !(m_showCreatures && !contextTile->creature_name.isEmpty());
         }
         const quint64 k = selKey(t.x(), t.y(), m_navigationController.floor());
+        m_blackTekContextSelection.clear();
+        m_blackTekContextSelectionKey = k;
+        if (m_otbm && m_otbm->blackTekSpawnMode() && !(event->modifiers() & Qt::ShiftModifier)
+            && m_selectionController.selected().contains(k))
+            m_blackTekContextSelection = m_selectionController.selected();
         if (event->modifiers() & Qt::ShiftModifier) {
             m_itemController.contextTargetsItem() = true;
             m_selectionController.wholeStack() = true;
@@ -879,9 +884,16 @@ void MapView::mouseReleaseEvent(QMouseEvent *event)
                         tile ? static_cast<int>(tile->items.size()) - 1 : -1);
                 }
             }
+            if (m_otbm && m_otbm->blackTekSpawnMode()) {
+                // The drag can start on an empty tile outside the resulting selection.
+                m_blackTekContextSelection = m_selectionController.selected();
+                m_blackTekContextSelectionKey = selKey(m_itemController.contextX(),
+                    m_itemController.contextY(), m_navigationController.floor());
+            }
             emit contentUpdated(); update();
         }
         emit contextMenuRequested(event->position().x(), event->position().y());
+        m_blackTekContextSelection.clear();
         event->accept();
         return;
     }
@@ -945,6 +957,7 @@ void MapView::mouseReleaseEvent(QMouseEvent *event)
 void MapView::mouseUngrabEvent()
 {
     m_itemController.menuPending() = false;
+    m_blackTekContextSelection.clear();
     // Always close an active stroke so focus loss cannot leave an undo group open.
     if (m_brushController.painting() && !m_dragDraw && m_blackTekZonePaintActive)
         commitBlackTekZoneStroke();

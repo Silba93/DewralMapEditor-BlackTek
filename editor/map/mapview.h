@@ -702,6 +702,7 @@ public:
     Q_INVOKABLE void clearSelection();
 
     Q_INVOKABLE QVariantMap contextInfo() const;
+    Q_INVOKABLE QVariantList blackTekZonesForSelection(int contextX, int contextY, int floor) const;
     Q_INVOKABLE QVariantList stackAt(int x, int y, int z) const;
     Q_INVOKABLE bool setContextFromSelection();
     Q_INVOKABLE bool setContextAt(int x, int y, int z, int index);
@@ -1134,6 +1135,8 @@ private:
     MapSelectionController m_selectionController;
     MapNavigationController m_navigationController;
     MapItemController m_itemController;
+    QSet<quint64> m_blackTekContextSelection;
+    quint64 m_blackTekContextSelectionKey = 0;
     MapPathBuilder m_pathBuilder;
     struct TerrainPreviewTile {
         int x = 0;

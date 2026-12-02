@@ -477,6 +477,7 @@ public:
     Q_INVOKABLE bool linkBlackTekZones(const QString &folder);
     Q_INVOKABLE QString editBlackTekZoneFile(const QString &path, const QString &text);
     Q_INVOKABLE QString editBlackTekCreatureEntries(const QVariantList &operations);
+    Q_INVOKABLE QString removeBlackTekZones(const QVariantList &zones);
     Q_INVOKABLE QString replaceBlackTekZoneField(const QString &text, const QString &zoneName,
                                                 const QString &field, const QString &value, bool insertArrayEntry = false) const;
     Q_INVOKABLE QString changeBlackTekZoneName(const QString &text, const QString &oldName, const QString &newName) const;
@@ -724,6 +725,7 @@ private:
     void restoreHouseSnapshots(const std::vector<UndoAction::HouseSnapshot> &snapshots);
     void pushUndo(UndoAction &&action);
     void restoreBlackTekZoneText(const QString &path, const QByteArray &bytes);
+    QString applyBlackTekZoneFileEdits(const QHash<QString, QString> &texts);
     void refreshBlackTekZoneDiagnostics();
     void restoreSnapshots(const std::vector<TileSnapshot> &snapshots);
     static qsizetype estimateItemDynamicBytes(const OtbmMapItem &item);

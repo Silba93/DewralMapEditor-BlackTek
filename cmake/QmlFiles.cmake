@@ -11,6 +11,8 @@ set(DME_QML_FILES
     editor/qml/PalettePanel.qml
     editor/qml/StartupWindow.qml
     editor/qml/components/BlackTekZonePainterSettings.qml
+    editor/qml/components/BlackTekZoneDeleteMenu.qml
+    editor/qml/components/BlackTekZoneDeleteConfirmation.qml
     editor/qml/components/ClientProfilesWindow.qml
     editor/qml/components/StartupDashboard.qml
     editor/qml/components/ColorHighlight.qml

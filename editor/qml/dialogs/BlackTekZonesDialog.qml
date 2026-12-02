@@ -405,7 +405,13 @@ DmeDialog {
                 dialog.status = "The zone folder changed. Select a zone to continue editing."
                 return
             }
-            if (source.text === dialog.sourceBaseline) dialog.openSource(dialog.selectedFile)
+            if (source.text === dialog.sourceBaseline) {
+                dialog.openSource(dialog.selectedFile)
+                if (dialog.selectedZone && !dialog.selectedEntry) {
+                    dialog.selectedZone = ""
+                    dialog.revealZone("", "")
+                }
+            }
         }
     }
     function spawnOffset() {

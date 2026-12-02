@@ -445,6 +445,7 @@ void MapView::rebuildAtlas()
 void MapView::setOtbm(OtbmReader *reader)
 {
     if (m_otbm == reader) return;
+    m_blackTekContextSelection.clear();
     stopSpawnAnalysisPainting();
     clearSpawnAnalysisFootprint();
     stopSpawnPlannerInspection();

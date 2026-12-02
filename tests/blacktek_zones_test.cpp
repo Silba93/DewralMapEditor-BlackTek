@@ -215,6 +215,7 @@ int main(int argc, char **argv)
                && spawns.front().toMap().value("x").toInt() == 101
                && expanded.value("flags").toList().contains(QStringLiteral("nopvp")),
                "Zone painting must preserve the original spawn tile and zone rules")) return 1;
+
     const QString rangeZone = QStringLiteral(
         "[RangePaint]\nrange = { start = \"200:200:6\", end = \"201:201:8\" }\n"
         "spawn_type = \"monster\"\npolicy = \"fixed\"\n"
@@ -246,5 +247,54 @@ int main(int argc, char **argv)
                && reopened.blackTekZoneFileText(newZonesPath) == rangeOriginalText,
                "Undo must restore painted range edits and the original range-only zone")) return 1;
 
+    const QString customOriginalText = reopened.blackTekZoneFileText(customFolder + "/custom.toml");
+    const QString stagedBeforeStaleDelete = reopened.blackTekZoneFileText(newZonesPath);
+    const QString staleDeleteError = reopened.removeBlackTekZones(QVariantList{
+        QVariantMap{{"sourceFile", newZonesPath}, {"name", "NewSpawn"}},
+        QVariantMap{{"sourceFile", newZonesPath}, {"name", "Stale"}}
+    });
+    if (!check(!staleDeleteError.isEmpty()
+               && reopened.blackTekZoneFileText(newZonesPath) == stagedBeforeStaleDelete,
+               "A stale zone reference must cancel the whole batch")) return 1;
+    const QString changedTypeError = reopened.removeBlackTekZones(QVariantList{
+        QVariantMap{{"sourceFile", newZonesPath}, {"name", "NewSpawn"}, {"type", "world"}}
+    });
+    if (!check(!changedTypeError.isEmpty()
+               && reopened.blackTekZoneFileText(newZonesPath) == stagedBeforeStaleDelete,
+               "A zone that changed type must remain outside a stale filter")) return 1;
+
+    const QVariantList deleteBatch{
+        QVariantMap{{"sourceFile", newZonesPath}, {"name", "RangePaint"}},
+        QVariantMap{{"sourceFile", customFolder + "/custom.toml"}, {"name", "Forest"}},
+        QVariantMap{{"sourceFile", newZonesPath}, {"name", "RangePaint"}}
+    };
+    if (!check(reopened.removeBlackTekZones(deleteBatch).isEmpty()
+               && reopened.blackTekZoneGeometry(newZonesPath, "RangePaint").isEmpty()
+               && reopened.blackTekZoneGeometry(customFolder + "/custom.toml", "Forest").isEmpty()
+               && !reopened.blackTekZoneGeometry(newZonesPath, "NewSpawn").isEmpty()
+               && reopened.blackTekZoneFileText(customFolder + "/custom.toml").contains(QStringLiteral("# retain this comment")),
+               "Batch deletion must deduplicate selections and preserve other zones and comments")) return 1;
+    if (!check(reopened.undo()
+               && !reopened.blackTekZoneGeometry(newZonesPath, "RangePaint").isEmpty()
+               && !reopened.blackTekZoneGeometry(customFolder + "/custom.toml", "Forest").isEmpty()
+               && reopened.blackTekZoneFileText(customFolder + "/custom.toml") == customOriginalText
+               && reopened.redo()
+               && reopened.blackTekZoneGeometry(newZonesPath, "RangePaint").isEmpty()
+               && reopened.blackTekZoneGeometry(customFolder + "/custom.toml", "Forest").isEmpty(),
+               "One undo and redo must restore the entire multi-file deletion")) return 1;
+
+    const QVariantList remainingCustomZones{
+        QVariantMap{{"sourceFile", customFolder + "/custom.toml"}, {"name", "Relative"}}
+    };
+    if (!check(reopened.removeBlackTekZones(remainingCustomZones).isEmpty()
+               && BlackTekZones::parse(customFolder + "/custom.toml",
+                    reopened.blackTekZoneFileText(customFolder + "/custom.toml").toUtf8()).zones.isEmpty(),
+               "Deleting the last zone from a file must leave a valid empty file")) return 1;
+
+    const QString inlineZone = QStringLiteral("# Keep this header\nInline = { positions = [\"1:1:7\"] }\n");
+    const QString removedInline = reopened.changeBlackTekZoneName(inlineZone, "Inline", "");
+    if (!check(!removedInline.isNull() && removedInline.startsWith("# Keep this header")
+               && BlackTekZones::parse(newZonesPath, removedInline.toUtf8()).zones.isEmpty(),
+               "Remove a top-level inline zone without removing file comments")) return 1;
     return 0;
 }

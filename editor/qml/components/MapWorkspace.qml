@@ -224,6 +224,7 @@ Item {
 
         property var brushOptions: ({})
         property var contextBlackTekZone: ({})
+        property var contextDeleteZones: []
         property var contextSpawnZone: ({})
         property var ctx: ({
                 singleTile: false,
@@ -275,6 +276,8 @@ Item {
                 mapArea.ctx = mapView.contextInfo();
                 mapArea.contextBlackTekZone = workspace.blackTekZonesAvailable
                     ? mapView.otbm.blackTekZoneAt(mapArea.ctx.x, mapArea.ctx.y, mapArea.ctx.z) : ({});
+                mapArea.contextDeleteZones = workspace.blackTekZonesAvailable
+                    ? mapView.blackTekZonesForSelection(mapArea.ctx.x, mapArea.ctx.y, mapArea.ctx.z) : [];
                 mapArea.contextSpawnZone = workspace.spawnPlannerDialog
                     ? mapView.spawnPlannerZoneAt(mapArea.ctx.x, mapArea.ctx.y, mapArea.ctx.z) : ({});
                 if (mapArea.ctx.teleport === true)
@@ -385,6 +388,12 @@ Item {
             settings: workspace.settings
         }
 
+        BlackTekZoneDeleteConfirmation {
+            id: deleteZonesConfirmation
+            reader: mapView.otbm
+            onOperationFinished: message => workspace.app.showToast(message)
+        }
+
         DmeMenu {
             id: contextMenu
             objectName: "mapContextMenu"
@@ -417,6 +426,16 @@ Item {
                 text: "Open in Spawn Planner"
                 visible: !!workspace.spawnPlannerDialog && !!mapArea.contextSpawnZone.key
                 onTriggered: workspace.spawnPlannerDialog.openForZone(mapArea.contextSpawnZone)
+            }
+            Instantiator {
+                model: workspace.blackTekZonesAvailable ? 1 : 0
+                delegate: BlackTekZoneDeleteMenu {
+                    zones: mapArea.contextDeleteZones
+                    clickedZone: mapArea.contextBlackTekZone
+                    onDeletionRequested: targets => deleteZonesConfirmation.request(targets)
+                }
+                onObjectAdded: (index, menu) => contextMenu.insertMenu(4, menu)
+                onObjectRemoved: (index, menu) => contextMenu.removeMenu(menu)
             }
             Action {
                 text: mapArea.ctx.targetCreature ? "Cut creature" : "Cut"

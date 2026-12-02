@@ -5622,6 +5622,53 @@ QString OtbmReader::editBlackTekCreatureEntries(const QVariantList &operations)
         }
     }
 
+    return applyBlackTekZoneFileEdits(texts);
+}
+
+QString OtbmReader::removeBlackTekZones(const QVariantList &zones)
+{
+    if (!m_blackTekSpawnMode) return QStringLiteral("BlackTek zones are not enabled.");
+    if (zones.isEmpty()) return {};
+
+    QHash<QString, QSet<QString>> selected;
+    for (const QVariant &value : zones) {
+        if (!value.canConvert<QVariantMap>())
+            return QStringLiteral("Invalid BlackTek zone selection.");
+        const QVariantMap row = value.toMap();
+        const QVariant pathValue = row.value(QStringLiteral("sourceFile"));
+        const QVariant nameValue = row.value(QStringLiteral("name"));
+        const QString path = pathValue.toString();
+        const QString name = nameValue.toString();
+        if (!pathValue.isValid() || !nameValue.isValid() || path.trimmed().isEmpty() || name.trimmed().isEmpty())
+            return QStringLiteral("Invalid BlackTek zone selection.");
+        if (!m_blackTekZoneOriginals.contains(path) && !m_blackTekZoneEdits.contains(path))
+            return QStringLiteral("Select a loaded zone file.");
+        const auto zone = std::find_if(m_blackTekZoneData.zones.cbegin(), m_blackTekZoneData.zones.cend(),
+            [&](const BlackTekZone &candidate) { return candidate.sourceFile == path && candidate.name == name; });
+        if (zone == m_blackTekZoneData.zones.cend())
+            return QStringLiteral("Zone %1 no longer exists in %2.").arg(name, path);
+        const QString type = zone->spawnType.isEmpty() ? QStringLiteral("world") : zone->spawnType;
+        if (row.contains(QStringLiteral("type")) && row.value(QStringLiteral("type")).toString() != type)
+            return QStringLiteral("Zone %1 changed type. Select the zones again.").arg(name);
+        selected[path].insert(name);
+    }
+
+    QHash<QString, QString> staged;
+    for (auto it = selected.cbegin(); it != selected.cend(); ++it) {
+        QString text = blackTekZoneFileText(it.key());
+        for (const QString &name : it.value()) {
+            const QString updated = changeBlackTekZoneName(text, name, {});
+            if (updated.isNull() || updated == text)
+                return QStringLiteral("Could not remove zone %1 from %2.").arg(name, it.key());
+            text = updated;
+        }
+        staged.insert(it.key(), std::move(text));
+    }
+    return applyBlackTekZoneFileEdits(staged);
+}
+
+QString OtbmReader::applyBlackTekZoneFileEdits(const QHash<QString, QString> &texts)
+{
     // Validate all files and global zone names before mutating any sidecar.
     QHash<QString, QString> names;
     for (const auto &zone : m_blackTekZoneData.zones)
@@ -6142,6 +6189,17 @@ QString OtbmReader::changeBlackTekZoneName(const QString &text, const QString &o
         const auto *zone = original.get_as<toml::table>(key);
         if (!zone || (!newName.isEmpty() && original.contains(newName.toStdString()))) return {};
         auto lines = text.split(QLatin1Char('\n'));
+        if (newName.isEmpty() && zone->is_inline()) {
+            const auto source = zone->source();
+            if (source.begin.line < 1 || source.end.line < source.begin.line
+                || source.end.line > lines.size())
+                return {};
+            lines.erase(lines.begin() + (source.begin.line - 1), lines.begin() + source.end.line);
+            const QString result = lines.isEmpty() ? QStringLiteral("") : lines.join(QLatin1Char('\n'));
+            auto expected = original;
+            expected.erase(key);
+            return parse(result) == expected ? result : QString();
+        }
         QStringList retained;
         const auto encoded = QJsonDocument(QJsonArray{newName}).toJson(QJsonDocument::Compact);
         const QString quoted = QString::fromUtf8(encoded.mid(1, encoded.size() - 2));

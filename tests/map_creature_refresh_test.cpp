@@ -615,6 +615,42 @@ int main(int argc, char **argv)
                          && blackTekView.renderChunkVersion(7, 0) == spawnChunkVersion
                          && blackTekView.renderChunkCacheResetVersion() == cacheReset,
                      "A respawn interval edit invalidated unchanged sprites")) return 1;
+        const QByteArray coveringZones = "[Town]\nrange = { start = \"1:1:7\", end = \"1:2:7\" }\n"
+            "[Explicit]\nrange = { start = \"1:1:7\", end = \"2:1:7\" }\npositions = [\"2:1:7\"]\n";
+        if (!require(blackTekMap.editBlackTekZoneFile(zoneFile,
+                         QString::fromUtf8(editedMonsters + npcZone + distantZone + coveringZones)).isEmpty(),
+                     "Could not add overlapping world zones for selection")) return 1;
+        blackTekView.clearSelection();
+        const auto tileZones = blackTekView.blackTekZonesForSelection(1, 1, 7);
+        if (!require(tileZones.size() == 2
+                         && tileZones.at(0).toMap().value("name").toString() == QStringLiteral("Monsters")
+                         && tileZones.at(1).toMap().value("name").toString() == QStringLiteral("Town")
+                         && tileZones.at(1).toMap().value("type").toString() == QStringLiteral("world")
+                         && blackTekView.blackTekZonesForSelection(1, 2, 7).size() == 1,
+                     "Find all overlapping zones and use explicit tiles instead of their range")) return 1;
+
+        QVariantList contextZones;
+        const auto captureZones = QObject::connect(&blackTekView, &MapView::contextMenuRequested,
+            &blackTekView, [&] {
+                const auto context = blackTekView.contextInfo();
+                contextZones = blackTekView.blackTekZonesForSelection(context.value("x").toInt(),
+                    context.value("y").toInt(), context.value("z").toInt());
+            });
+        QMouseEvent selectPress(QEvent::MouseButtonPress, tilePoint(1), tilePoint(1),
+                                Qt::RightButton, Qt::RightButton, Qt::ShiftModifier);
+        QMouseEvent selectRelease(QEvent::MouseButtonRelease, tilePoint(2), tilePoint(2),
+                                  Qt::RightButton, Qt::NoButton, Qt::ShiftModifier);
+        blackTekView.mousePressEvent(&selectPress);
+        blackTekView.mouseReleaseEvent(&selectRelease);
+        if (!require(contextZones.size() == 4, "Resolve every zone touched by the selected tiles")) return 1;
+        contextZones.clear();
+        clickTile(1, Qt::RightButton);
+        if (!require(contextZones.size() == 4,
+                     "A creature context click must still target all zones from the selected tiles")) return 1;
+        QObject::disconnect(captureZones);
+        blackTekView.clearSelection();
+        blackTekView.setSelectionMode(false);
+
         if (!require(blackTekMap.editBlackTekZoneFile(zoneFile, QString::fromUtf8(npcZone)).isEmpty()
                          && blackTekMap.tileAt(1, 1, 7)->creature_name.isEmpty()
                          && blackTekMap.tileAt(2, 1, 7)->creature_name.isEmpty(),

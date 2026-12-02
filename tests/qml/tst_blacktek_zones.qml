@@ -2,6 +2,8 @@ import QtQuick
 import QtTest
 import Tibia 1.0
 import "../../editor/qml/dialogs" as Dialogs
+import "../../editor/qml/components" as Components
+import "../../editor/qml/style" as Styles
 
 Item {
     id: root
@@ -10,6 +12,10 @@ Item {
 
     QtObject {
         id: mockReader
+        property bool loaded: true
+        property bool blackTekSpawnMode: true
+        property string filePath: "fixture.otbm"
+        property var deletedZones: []
         property string blackTekZoneFolder: "fixture-zones"
         property var blackTekZoneErrors: ["Could not read another zone file"]
         property var blackTekZoneEntries: [
@@ -24,6 +30,10 @@ Item {
             const entry = blackTekZoneEntries.find(row => row.sourceFile === path && row.name === name)
             return entry ? {type: entry.type, flags: ["protection"], hasRange: name === "Harbour",
                             tiles: name === "Harbour" ? [] : [1], creatures: []} : ({})
+        }
+        function removeBlackTekZones(zones) {
+            deletedZones = zones
+            return ""
         }
     }
 
@@ -52,6 +62,32 @@ Item {
         id: editor
         Dialogs.BlackTekZonesDialog { reader: mockReader; mapView: mockMapView }
     }
+    Component {
+        id: deletionMenu
+        Components.BlackTekZoneDeleteMenu { zones: [] }
+    }
+    Component {
+        id: deletionConfirmation
+        Components.BlackTekZoneDeleteConfirmation { reader: mockReader }
+    }
+    Component {
+        id: contextMenu
+        Styles.DmeMenu {
+            property var zones: []
+            property var clickedZone: ({})
+            Styles.DmeMenuItem { text: "Edit zone" }
+            Instantiator {
+                model: 1
+                delegate: Components.BlackTekZoneDeleteMenu {
+                    zones: parentMenu.zones
+                    clickedZone: parentMenu.clickedZone
+                }
+                onObjectAdded: (index, menu) => parentMenu.insertMenu(1, menu)
+                onObjectRemoved: (index, menu) => parentMenu.removeMenu(menu)
+            }
+            id: parentMenu
+        }
+    }
 
     TestCase {
         name: "BlackTekZonesDialog"
@@ -63,6 +99,8 @@ Item {
             mockMapView.newZone = null
             mockMapView.paintTarget = null
             mockMapView.blackTekZonePaintActive = false
+            mockReader.filePath = "fixture.otbm"
+            mockReader.deletedZones = []
             dialog = createTemporaryObject(editor, root)
             verify(dialog)
         }
@@ -135,6 +173,105 @@ Item {
             compare(mockMapView.paintTarget, ["floor-6.toml", "Harbour"])
             verify(mockMapView.blackTekZonePaintActive)
             tryVerify(() => !dialog.visible)
+        }
+
+        function selectedZones() {
+            return [
+                {name: "Town", type: "world", sourceFile: "world.toml"},
+                {name: "Cave", type: "monster", sourceFile: "caves.toml"},
+                {name: "Dragon", type: "boss", sourceFile: "caves.toml"},
+                {name: "Merchant", type: "npc", sourceFile: "world.toml"},
+                {name: "Supply crate", type: "item", sourceFile: "world.toml"}
+            ]
+        }
+
+        function test_zoneDeletionFilters_data() {
+            return [
+                {tag: "this", title: "Delete this zone", names: ["Town"]},
+                {tag: "all", title: "Delete all zones (5)", names: ["Town", "Cave", "Dragon", "Merchant", "Supply crate"]},
+                {tag: "world", title: "Delete world zones (1)", names: ["Town"]},
+                {tag: "spawn", title: "Delete spawn zones (4)", names: ["Cave", "Dragon", "Merchant", "Supply crate"]},
+                {tag: "boss", title: "Delete boss spawn zones (1)", names: ["Dragon"]},
+                {tag: "items", title: "Delete item spawn zones (1)", names: ["Supply crate"]}
+            ]
+        }
+
+        function test_zoneDeletionFilters(data) {
+            const menu = createTemporaryObject(deletionMenu, root, {
+                zones: selectedZones(), clickedZone: {name: "Town", type: "", sourceFile: "world.toml"}
+            })
+            const confirmation = createTemporaryObject(deletionConfirmation, root)
+            verify(menu && confirmation)
+            menu.deletionRequested.connect(confirmation.request)
+            tryCompare(menu, "count", 8)
+            const items = Array.from({length: menu.count}, (_, index) => menu.itemAt(index))
+            verify(items.every(item => !!item))
+            const option = items.find(item => item.text === data.title)
+            verify(option)
+            option.triggered()
+            tryVerify(() => confirmation.opened)
+            compare(mockReader.deletedZones.length, 0)
+            confirmation.accept()
+            compare(mockReader.deletedZones.map(zone => zone.name), data.names)
+            compare(mockReader.deletedZones[0].sourceFile,
+                    selectedZones().find(zone => zone.name === data.names[0]).sourceFile)
+            compare(mockReader.deletedZones[0].type,
+                    selectedZones().find(zone => zone.name === data.names[0]).type)
+        }
+
+        function test_zoneDeletionCancelsAfterMapChanges() {
+            const menu = createTemporaryObject(deletionMenu, root, {zones: selectedZones()})
+            const confirmation = createTemporaryObject(deletionConfirmation, root)
+            verify(menu && confirmation)
+            menu.deletionRequested.connect(confirmation.request)
+            tryCompare(menu, "count", 7)
+            menu.itemAt(0).triggered()
+            tryVerify(() => confirmation.opened)
+            mockReader.filePath = "other.otbm"
+            confirmation.accept()
+            compare(mockReader.deletedZones.length, 0)
+        }
+
+        function test_zoneDeletionDoesNotRepeatSingleSpawnType() {
+            const world = selectedZones()[0]
+            const monster = selectedZones()[1]
+            const menu = createTemporaryObject(deletionMenu, root, {zones: [monster], clickedZone: monster})
+            verify(menu)
+            tryCompare(menu, "count", 4)
+            compare(menu.itemAt(2).text, "Delete spawn zones (1)")
+            compare(menu.itemAt(3).text, "Delete world zones (0)")
+            verify(!menu.itemAt(3).enabled)
+
+            menu.zones = [monster, world]
+            tryCompare(menu, "count", 4)
+            compare(menu.itemAt(3).text, "Delete world zones (1)")
+            verify(menu.itemAt(3).enabled)
+            compare(menu.options[3].targets.map(zone => zone.name), ["Town"])
+        }
+
+        function test_deleteZonesSubmenuOpensFromContextMenu() {
+            const parentMenu = createTemporaryObject(contextMenu, root, {
+                zones: selectedZones(), clickedZone: selectedZones()[1]
+            })
+            verify(parentMenu)
+            tryCompare(parentMenu, "count", 2)
+            compare(parentMenu.itemAt(1).text, "Delete zones")
+            const menu = parentMenu.menuAt(1)
+            const confirmation = createTemporaryObject(deletionConfirmation, root)
+            verify(menu && confirmation)
+            menu.deletionRequested.connect(confirmation.request)
+            parentMenu.popup(40, 40)
+            tryVerify(() => parentMenu.opened)
+            verify(waitForRendering(parentMenu.itemAt(1)))
+            mouseClick(parentMenu.itemAt(1))
+            tryVerify(() => menu.opened)
+            compare(menu.itemAt(0).text, "Delete this zone")
+            verify(waitForRendering(menu.itemAt(0)))
+            mouseClick(menu.itemAt(0))
+            tryVerify(() => confirmation.opened)
+            compare(confirmation.targets.map(zone => zone.name), ["Cave"])
+            confirmation.reject()
+            compare(mockReader.deletedZones.length, 0)
         }
 
         function test_newWorldRulesStayExclusive() {

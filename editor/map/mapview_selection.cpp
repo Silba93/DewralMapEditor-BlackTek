@@ -27,6 +27,11 @@
 #include <vector>
 
 namespace {
+struct BlackTekSelectionFloor {
+    QVector<QPoint> points;
+    QRect bounds;
+};
+
 bool appendTomlString(QString &out, const QString &value)
 {
     out += QLatin1Char('"');
@@ -88,6 +93,90 @@ bool isValidZoneTrigger(const QString &trigger)
     };
     return allowed.contains(trigger);
 }
+}
+
+QVariantList MapView::blackTekZonesForSelection(int contextX, int contextY, int floor) const
+{
+    QVariantList result;
+    if (!m_otbm || !m_otbm->blackTekSpawnMode()
+        || contextX < 0 || contextX > 65535 || contextY < 0 || contextY > 65535
+        || floor < 0 || floor > 15)
+        return result;
+
+    const quint64 contextKey = selKey(contextX, contextY, floor);
+    QSet<quint64> selected;
+    if (m_blackTekContextSelectionKey == contextKey && !m_blackTekContextSelection.isEmpty()) {
+        selected = m_blackTekContextSelection;
+    } else if (m_selectionController.selected().contains(contextKey)) {
+        selected = m_selectionController.selected();
+    } else {
+        selected.insert(contextKey);
+    }
+
+    QHash<int, BlackTekSelectionFloor> byFloor;
+    for (quint64 key : selected) {
+        const int z = selZ(key);
+        const QPoint point(selX(key), selY(key));
+        auto &selectionFloor = byFloor[z];
+        selectionFloor.points.append(point);
+        selectionFloor.bounds = selectionFloor.bounds.isNull()
+            ? QRect(point, QSize(1, 1)) : selectionFloor.bounds.united(QRect(point, QSize(1, 1)));
+    }
+
+    QVector<const BlackTekZone *> matching;
+    QSet<QString> seen;
+    for (const BlackTekZone &zone : m_otbm->blackTekZones()) {
+        bool intersects = false;
+        if (!zone.worldPositions.isEmpty()) {
+            for (const auto &position : zone.worldPositions) {
+                const quint64 key = selKey(position.x, position.y, position.z);
+                if (selected.contains(key)) {
+                    intersects = true;
+                    break;
+                }
+            }
+        } else if (zone.hasRange) {
+            const int minX = std::min(zone.rangeStart.x, zone.rangeEnd.x);
+            const int maxX = std::max(zone.rangeStart.x, zone.rangeEnd.x);
+            const int minY = std::min(zone.rangeStart.y, zone.rangeEnd.y);
+            const int maxY = std::max(zone.rangeStart.y, zone.rangeEnd.y);
+            const int minZ = std::min(zone.rangeStart.z, zone.rangeEnd.z);
+            const int maxZ = std::max(zone.rangeStart.z, zone.rangeEnd.z);
+            for (auto floorIt = byFloor.cbegin(); floorIt != byFloor.cend(); ++floorIt) {
+                if (floorIt.key() < minZ || floorIt.key() > maxZ
+                    || !floorIt.value().bounds.intersects(QRect(QPoint(minX, minY),
+                                                               QPoint(maxX, maxY))))
+                    continue;
+                for (const QPoint &point : floorIt.value().points) {
+                    if (point.x() >= minX && point.x() <= maxX
+                        && point.y() >= minY && point.y() <= maxY) {
+                        intersects = true;
+                        break;
+                    }
+                }
+                if (intersects) break;
+            }
+        }
+        if (!intersects) continue;
+        const QString identity = zone.sourceFile + QChar(0) + zone.name;
+        if (seen.contains(identity)) continue;
+        seen.insert(identity);
+        matching.append(&zone);
+    }
+    std::sort(matching.begin(), matching.end(), [](const BlackTekZone *left, const BlackTekZone *right) {
+        if (left->sourceFile != right->sourceFile) return left->sourceFile < right->sourceFile;
+        return left->name < right->name;
+    });
+    result.reserve(matching.size());
+    for (const BlackTekZone *zone : matching) {
+        result.append(QVariantMap{
+            {QStringLiteral("sourceFile"), zone->sourceFile},
+            {QStringLiteral("name"), zone->name},
+            {QStringLiteral("type"), zone->spawnType.isEmpty()
+                ? QStringLiteral("world") : zone->spawnType}
+        });
+    }
+    return result;
 }
 
 void MapView::deleteSelectedTop()
