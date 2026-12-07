@@ -265,21 +265,25 @@ int main(int argc, char **argv)
 
     const QVariantList deleteBatch{
         QVariantMap{{"sourceFile", newZonesPath}, {"name", "RangePaint"}},
+        QVariantMap{{"sourceFile", newZonesPath}, {"name", "NewNpc"}, {"type", "npc"}},
         QVariantMap{{"sourceFile", customFolder + "/custom.toml"}, {"name", "Forest"}},
         QVariantMap{{"sourceFile", newZonesPath}, {"name", "RangePaint"}}
     };
     if (!check(reopened.removeBlackTekZones(deleteBatch).isEmpty()
                && reopened.blackTekZoneGeometry(newZonesPath, "RangePaint").isEmpty()
+               && reopened.blackTekZoneGeometry(newZonesPath, "NewNpc").isEmpty()
                && reopened.blackTekZoneGeometry(customFolder + "/custom.toml", "Forest").isEmpty()
                && !reopened.blackTekZoneGeometry(newZonesPath, "NewSpawn").isEmpty()
                && reopened.blackTekZoneFileText(customFolder + "/custom.toml").contains(QStringLiteral("# retain this comment")),
                "Batch deletion must deduplicate selections and preserve other zones and comments")) return 1;
     if (!check(reopened.undo()
                && !reopened.blackTekZoneGeometry(newZonesPath, "RangePaint").isEmpty()
+               && !reopened.blackTekZoneGeometry(newZonesPath, "NewNpc").isEmpty()
                && !reopened.blackTekZoneGeometry(customFolder + "/custom.toml", "Forest").isEmpty()
                && reopened.blackTekZoneFileText(customFolder + "/custom.toml") == customOriginalText
                && reopened.redo()
                && reopened.blackTekZoneGeometry(newZonesPath, "RangePaint").isEmpty()
+               && reopened.blackTekZoneGeometry(newZonesPath, "NewNpc").isEmpty()
                && reopened.blackTekZoneGeometry(customFolder + "/custom.toml", "Forest").isEmpty(),
                "One undo and redo must restore the entire multi-file deletion")) return 1;
 

@@ -26,17 +26,22 @@ DmeMenu {
             tip: "Deletes all zones touched by the selection or at the clicked tile."});
         const world = zones.filter(zone => zone.type === "world");
         const spawns = zones.filter(zone => zone.type !== "world");
-        if (spawns.length)
-            choices.push({label: "Delete spawn zones", targets: spawns});
-        choices.push({label: "Delete world zones", targets: world});
-
         const byType = new Map();
         for (const spawn of spawns) {
             if (!byType.has(spawn.type))
                 byType.set(spawn.type, []);
             byType.get(spawn.type).push(spawn);
         }
+        choices.push(
+            {label: "Delete all spawn zones", targets: spawns,
+                tip: "Includes NPC, monster, boss, and item spawn zones."},
+            {label: "Delete NPC spawn zones", targets: byType.get("npc") || []},
+            {label: "Delete monster spawn zones", targets: byType.get("monster") || []},
+            {label: "Delete world zones", targets: world}
+        );
         for (const type of Array.from(byType.keys()).sort()) {
+            if (type === "npc" || type === "monster")
+                continue;
             const targets = byType.get(type);
             if (targets.length < spawns.length)
                 choices.push({label: "Delete " + type + " spawn zones", targets: targets});

@@ -190,7 +190,9 @@ Item {
                 {tag: "this", title: "Delete this zone", names: ["Town"]},
                 {tag: "all", title: "Delete all zones (5)", names: ["Town", "Cave", "Dragon", "Merchant", "Supply crate"]},
                 {tag: "world", title: "Delete world zones (1)", names: ["Town"]},
-                {tag: "spawn", title: "Delete spawn zones (4)", names: ["Cave", "Dragon", "Merchant", "Supply crate"]},
+                {tag: "spawns", title: "Delete all spawn zones (4)", names: ["Cave", "Dragon", "Merchant", "Supply crate"]},
+                {tag: "npcs", title: "Delete NPC spawn zones (1)", names: ["Merchant"]},
+                {tag: "monsters", title: "Delete monster spawn zones (1)", names: ["Cave"]},
                 {tag: "boss", title: "Delete boss spawn zones (1)", names: ["Dragon"]},
                 {tag: "items", title: "Delete item spawn zones (1)", names: ["Supply crate"]}
             ]
@@ -232,21 +234,29 @@ Item {
             compare(mockReader.deletedZones.length, 0)
         }
 
-        function test_zoneDeletionDoesNotRepeatSingleSpawnType() {
+        function test_zoneDeletionNamesSpawnTypesInSingleTypeSelections() {
             const world = selectedZones()[0]
             const monster = selectedZones()[1]
-            const menu = createTemporaryObject(deletionMenu, root, {zones: [monster], clickedZone: monster})
+            const npc = selectedZones()[3]
+            const menu = createTemporaryObject(deletionMenu, root, {zones: [npc, world], clickedZone: npc})
             verify(menu)
-            tryCompare(menu, "count", 4)
-            compare(menu.itemAt(2).text, "Delete spawn zones (1)")
-            compare(menu.itemAt(3).text, "Delete world zones (0)")
-            verify(!menu.itemAt(3).enabled)
-
-            menu.zones = [monster, world]
-            tryCompare(menu, "count", 4)
-            compare(menu.itemAt(3).text, "Delete world zones (1)")
+            tryCompare(menu, "count", 6)
+            compare(menu.itemAt(2).text, "Delete all spawn zones (1)")
+            compare(menu.options[2].targets.map(zone => zone.name), ["Merchant"])
+            compare(menu.itemAt(3).text, "Delete NPC spawn zones (1)")
             verify(menu.itemAt(3).enabled)
-            compare(menu.options[3].targets.map(zone => zone.name), ["Town"])
+            compare(menu.itemAt(4).text, "Delete monster spawn zones (0)")
+            verify(!menu.itemAt(4).enabled)
+            compare(menu.itemAt(5).text, "Delete world zones (1)")
+            verify(menu.itemAt(5).enabled)
+
+            menu.zones = [monster]
+            tryCompare(menu.itemAt(3), "text", "Delete NPC spawn zones (0)")
+            verify(!menu.itemAt(3).enabled)
+            compare(menu.itemAt(4).text, "Delete monster spawn zones (1)")
+            verify(menu.itemAt(4).enabled)
+            compare(menu.itemAt(5).text, "Delete world zones (0)")
+            verify(!menu.itemAt(5).enabled)
         }
 
         function test_deleteZonesSubmenuOpensFromContextMenu() {
