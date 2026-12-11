@@ -61,9 +61,10 @@ Window {
     }
 
     readonly property string selectedProfileKey: dashboard.item ? dashboard.item.selectedKey : verCombo.selKey
+    readonly property var dialogWindow: editorReady && app.editorWindow ? app.editorWindow : startupScreen
     function openClientProfiles() {
         if(!profileHost.ensureLoaded())return;
-        profileHost.item.transientParent=app.editorWindow || startupScreen;
+        profileHost.item.transientParent=dialogWindow;
         profileHost.item.openFor(selectedProfileKey || "772");
     }
     LazyToolHost {
@@ -74,7 +75,7 @@ Window {
     function chooseClientProfile(version, reason, callback) {
         loadingMap=false;
         clientChoice.version=version;clientChoice.reason=reason;clientChoice.callback=callback;
-        clientChoice.parent=(app.editorWindow || startupScreen).contentItem;
+        clientChoice.parent=dialogWindow.contentItem;
         clientChoice.open();
     }
     DmeDialog {
